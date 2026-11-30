@@ -20,8 +20,8 @@ async function apiFetch(url, options = {}) {
     try {
         const response = await fetch(url, options);
 
-        // Nếu Token hết hạn hoặc không hợp lệ (HTTP 401) -> Tự động đăng xuất
-        if (response.status === 401) {
+        // Nếu Token hết hạn hoặc không hợp lệ (HTTP 401) -> Tự động đăng xuất (trừ API login)
+        if (response.status === 401 && !url.includes("/api/auth/login")) {
             localStorage.removeItem("token");
             localStorage.removeItem("user");
             window.location.href = "/login";

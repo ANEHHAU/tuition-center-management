@@ -18,6 +18,7 @@ public class UserSpecification {
             }
             String likePattern = "%" + keyword.toLowerCase().trim() + "%";
             return cb.or(
+                    cb.like(cb.lower(root.get("username")), likePattern),
                     cb.like(cb.lower(root.get("fullName")), likePattern),
                     cb.like(cb.lower(root.get("email")), likePattern),
                     cb.like(cb.lower(root.get("phone")), likePattern)

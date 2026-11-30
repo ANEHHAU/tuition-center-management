@@ -60,9 +60,16 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
-                            response.setContentType("application/json;charset=UTF-8");
-                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            response.getWriter().write("{\"message\": \"Yêu cầu đăng nhập hoặc token không hợp lệ/đã hết hạn\"}");
+                            String uri = request.getRequestURI();
+                            if (uri != null && uri.startsWith("/api/")) {
+                                response.setContentType("application/json;charset=UTF-8");
+                                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                                response.getWriter().write("{\"message\": \"Yêu cầu đăng nhập hoặc token không hợp lệ/đã hết hạn\"}");
+                            } else {
+                                response.setContentType("text/html;charset=UTF-8");
+                                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                                response.getWriter().write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>404 - Không tìm thấy trang</title></head><body style='font-family:sans-serif;text-align:center;padding:50px;'><h1>404 - Không tìm thấy trang</h1><p>Đường dẫn bạn truy cập không tồn tại.</p><a href='/login'>Quay lại trang đăng nhập</a></body></html>");
+                            }
                         })
                 )
                 .authorizeHttpRequests(auth -> auth

@@ -6,7 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function loadStats() {
     try {
-        const res = await ApiClient.get('/api/student/dashboard/stats');
+        const res = await window.apiFetch('/api/student/dashboard/stats');
         
         document.getElementById('totalCourses').textContent = res.totalCourses;
         document.getElementById('totalGroups').textContent = res.totalGroups;
@@ -24,7 +24,7 @@ async function loadStats() {
 
 async function loadTodaySessions() {
     try {
-        const sessions = await ApiClient.get('/api/student/dashboard/today-sessions');
+        const sessions = await window.apiFetch('/api/student/dashboard/today-sessions');
         const container = document.getElementById('todaySessions');
         
         if (sessions.length === 0) {
@@ -57,7 +57,7 @@ async function loadTodaySessions() {
 
 async function loadUpcomingSessions() {
     try {
-        const sessions = await ApiClient.get('/api/student/dashboard/upcoming-sessions?days=7');
+        const sessions = await window.apiFetch('/api/student/dashboard/upcoming-sessions?days=7');
         const container = document.getElementById('upcomingSessions');
         
         if (sessions.length === 0) {
