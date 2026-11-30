@@ -30,4 +30,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     @Query("SELECT i FROM Invoice i JOIN FETCH i.student WHERE (i.teacher.id = :teacherId OR (i.teacher IS NULL AND i.student.createdById = :teacherId)) AND i.status IN :statuses")
     List<Invoice> findByTeacherIdAndStatusIn(@Param("teacherId") Long teacherId, @Param("statuses") List<InvoiceStatus> statuses);
+
+    @Query("SELECT i.student.id, i.student.fullName, SUM(i.totalAmount - i.paidAmount), MIN(i.year * 100 + i.month), COUNT(i) " +
+           "FROM Invoice i " +
+           "WHERE (:teacherId IS NULL OR i.teacher.id = :teacherId OR (i.teacher IS NULL AND i.student.createdById = :teacherId)) " +
+           "AND i.status IN :statuses " +
+           "GROUP BY i.student.id, i.student.fullName " +
+           "ORDER BY SUM(i.totalAmount - i.paidAmount) DESC")
+    List<Object[]> aggregateDebtReport(@Param("teacherId") Long teacherId, @Param("statuses") List<InvoiceStatus> statuses);
 }

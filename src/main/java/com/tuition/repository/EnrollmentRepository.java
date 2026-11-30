@@ -40,6 +40,9 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     @Query("SELECT COUNT(e) FROM Enrollment e WHERE e.group.id = :groupId AND e.status = 'ACTIVE'")
     long countActiveByGroupId(@Param("groupId") Long groupId);
 
+    @Query("SELECT e.group.id, COUNT(e) FROM Enrollment e WHERE e.group.id IN :groupIds AND e.status = 'ACTIVE' GROUP BY e.group.id")
+    List<Object[]> countActiveByGroupIdIn(@Param("groupIds") List<Long> groupIds);
+
     /**
      * Tìm enrollment ACTIVE của 1 học sinh trong 1 group cụ thể
      */

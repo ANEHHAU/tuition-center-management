@@ -101,8 +101,14 @@ public class CourseService {
         } else {
             courses = courseRepository.findByTeacherId(currentUser.getId());
         }
+        if (courses.isEmpty()) return List.of();
+        List<Long> courseIds = courses.stream().map(Course::getId).toList();
+        java.util.Map<Long, Long> groupCounts = new java.util.HashMap<>();
+        for (Object[] row : groupRepository.countByCourseIdIn(courseIds)) {
+            groupCounts.put((Long) row[0], (Long) row[1]);
+        }
         return courses.stream()
-                .map(c -> CourseResponse.fromEntity(c, groupRepository.countByCourseId(c.getId())))
+                .map(c -> CourseResponse.fromEntity(c, groupCounts.getOrDefault(c.getId(), 0L)))
                 .toList();
     }
 

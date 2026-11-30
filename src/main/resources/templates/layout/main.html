@@ -31,7 +31,7 @@
       <div th:replace="~{layout/header :: header}"></div>
 
       <!-- Main Page Content -->
-      <main class="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">
+      <main class="flex-1 p-3 sm:p-4 md:p-6 pb-20 md:pb-6 max-w-7xl w-full mx-auto">
         <div th:replace="${content}"></div>
       </main>
 
@@ -39,6 +39,54 @@
       <div th:replace="~{layout/footer :: footer}"></div>
     </div>
   </div>
+
+  <!-- Mobile Bottom Navigation Bar (chỉ hiển thị trên điện thoại < 768px) -->
+  <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-gray-200 shadow-lg flex justify-around items-center h-16 px-1">
+  </nav>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const nav = document.getElementById('mobile-bottom-nav');
+      if (!nav) return;
+      try {
+        const userStr = localStorage.getItem('user');
+        if (!userStr) { nav.classList.add('hidden'); return; }
+        const role = JSON.parse(userStr).role;
+        const menus = {
+          ADMIN: [
+            { href: '/admin', icon: '🏠', label: 'Trang chủ' },
+            { href: '/admin/users', icon: '👥', label: 'Tài khoản' },
+            { href: '/admin/courses', icon: '📚', label: 'Khóa học' },
+            { href: '/admin/invoices', icon: '💰', label: 'Hóa đơn' },
+            { href: '/admin/reports', icon: '📊', label: 'Báo cáo' }
+          ],
+          TEACHER: [
+            { href: '/teacher', icon: '🏠', label: 'Trang chủ' },
+            { href: '/teacher/groups', icon: '📋', label: 'Nhóm' },
+            { href: '/teacher/attendance', icon: '✅', label: 'Điểm danh' },
+            { href: '/teacher/students', icon: '👨‍🎓', label: 'Học sinh' },
+            { href: '/teacher/invoices', icon: '💰', label: 'Học phí' }
+          ],
+          STUDENT: [
+            { href: '/student', icon: '🏠', label: 'Trang chủ' },
+            { href: '/student/schedule', icon: '📅', label: 'Lịch học' },
+            { href: '/student/attendance', icon: '✅', label: 'Điểm danh' },
+            { href: '/student/invoices', icon: '💰', label: 'Học phí' },
+            { href: '/profile', icon: '⚙️', label: 'Cá nhân' }
+          ]
+        };
+        const items = menus[role];
+        if (!items) { nav.classList.add('hidden'); return; }
+        const path = window.location.pathname;
+        nav.innerHTML = items.map(i => {
+          const active = path === i.href;
+          return `<a href="${i.href}" class="flex flex-col items-center justify-center flex-1 py-1 text-xs ${active ? 'text-blue-600 font-semibold' : 'text-gray-500'}">
+            <span class="text-lg leading-none mb-0.5">${i.icon}</span>
+            <span class="truncate max-w-[64px]">${i.label}</span>
+          </a>`;
+        }).join('');
+      } catch (e) { nav.classList.add('hidden'); }
+    });
+  </script>
 
 </body>
 </html>

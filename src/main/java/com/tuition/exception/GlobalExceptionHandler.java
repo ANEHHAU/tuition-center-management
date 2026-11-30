@@ -100,6 +100,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Xử lý xung đột ghi đồng thời (Optimistic Locking) -> 409 Conflict
+     */
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> handleOptimisticLocking(org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+        log.warn("Optimistic locking conflict: {}", ex.getMessage());
+        Map<String, String> response = new HashMap<>();
+        response.put("message", "Dữ liệu vừa được người khác cập nhật, vui lòng tải lại trang và thử lại");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    /**
      * Xử lý lỗi file upload vượt quá kích thước cho phép -> 413
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)

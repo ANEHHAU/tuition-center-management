@@ -48,30 +48,18 @@ public class ReportService {
     @Transactional(readOnly = true)
     public List<DebtReportResponse> debtReport(Long teacherId) {
         List<InvoiceStatus> debtStatuses = List.of(InvoiceStatus.UNPAID, InvoiceStatus.PARTIAL, InvoiceStatus.OVERDUE);
-        List<Invoice> unpaidInvoices = (teacherId != null) 
-                ? invoiceRepository.findByTeacherIdAndStatusIn(teacherId, debtStatuses)
-                : invoiceRepository.findByStatusIn(debtStatuses);
+        List<Object[]> rows = invoiceRepository.aggregateDebtReport(teacherId, debtStatuses);
 
-        Map<User, List<Invoice>> grouped = unpaidInvoices.stream().collect(Collectors.groupingBy(Invoice::getStudent));
+        List<DebtReportResponse> report = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            Long studentId = (Long) row[0];
+            String fullName = (String) row[1];
+            BigDecimal totalDebt = row[2] != null ? (BigDecimal) row[2] : BigDecimal.ZERO;
+            Integer ym = row[3] != null ? ((Number) row[3]).intValue() : null;
+            int invoiceCount = row[4] != null ? ((Number) row[4]).intValue() : 0;
 
-        List<DebtReportResponse> report = new ArrayList<>();
-        for (Map.Entry<User, List<Invoice>> entry : grouped.entrySet()) {
-            User student = entry.getKey();
-            List<Invoice> invoices = entry.getValue();
-            
-            BigDecimal totalDebt = invoices.stream()
-                    .map(i -> i.getTotalAmount().subtract(i.getPaidAmount()))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    
-            // Find oldest month
-            Invoice oldest = invoices.stream().min((i1, i2) -> {
-                if (!i1.getYear().equals(i2.getYear())) return i1.getYear().compareTo(i2.getYear());
-                return i1.getMonth().compareTo(i2.getMonth());
-            }).orElse(null);
-            
-            String oldestMonthStr = oldest != null ? oldest.getMonth() + "/" + oldest.getYear() : "";
-            
-            report.add(new DebtReportResponse(student.getId(), student.getFullName(), totalDebt, oldestMonthStr, invoices.size()));
+            String oldestMonthStr = ym != null ? (ym % 100) + "/" + (ym / 100) : "";
+            report.add(new DebtReportResponse(studentId, fullName, totalDebt, oldestMonthStr, invoiceCount));
         }
 
         return report;

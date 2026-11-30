@@ -69,6 +69,10 @@ public class User {
     @Column(name = "created_by_id")
     private Long createdById;
 
+    @Column(name = "token_version", nullable = false)
+    @Builder.Default
+    private Integer tokenVersion = 0;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();

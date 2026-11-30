@@ -119,6 +119,7 @@ public class AdminUserService {
         }
 
         user.setStatus(UserStatus.INACTIVE);
+        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
         userRepository.save(user);
     }
 
@@ -137,6 +138,9 @@ public class AdminUserService {
         }
 
         user.setStatus(status);
+        if (status == UserStatus.INACTIVE) {
+            user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
+        }
         return UserResponse.fromEntity(userRepository.save(user));
     }
 
@@ -149,6 +153,7 @@ public class AdminUserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy người dùng"));
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
         userRepository.save(user);
     }
 

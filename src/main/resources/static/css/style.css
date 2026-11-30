@@ -40,3 +40,16 @@ body {
   background-color: #3b82f6 !important;
   color: #ffffff !important;
 }
+
+/* Mobile-first & iPad responsive enhancements */
+@media (max-width: 767px) {
+  input, select, textarea {
+    font-size: 16px !important; /* Tránh iOS Safari tự động zoom khi focus */
+  }
+  button, a.btn, [role="button"] {
+    min-height: 44px; /* Touch target chuẩn mobile */
+  }
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}

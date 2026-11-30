@@ -125,9 +125,8 @@ public class GroupService {
                 && !course.getTeacher().getId().equals(currentUser.getId())) {
             throw new BusinessException("Bạn không có quyền xem nhóm trong khóa học này");
         }
-        return groupRepository.findByCourseId(courseId).stream()
-                .map(g -> GroupResponse.fromEntity(g, enrollmentRepository.countActiveByGroupId(g.getId())))
-                .toList();
+        List<Group> groups = groupRepository.findByCourseId(courseId);
+        return mapGroupsWithCounts(groups);
     }
 
     /**
@@ -141,8 +140,18 @@ public class GroupService {
         } else {
             groups = groupRepository.findByTeacherId(currentUser.getId());
         }
+        return mapGroupsWithCounts(groups);
+    }
+
+    private List<GroupResponse> mapGroupsWithCounts(List<Group> groups) {
+        if (groups.isEmpty()) return List.of();
+        List<Long> groupIds = groups.stream().map(Group::getId).toList();
+        java.util.Map<Long, Long> counts = new java.util.HashMap<>();
+        for (Object[] row : enrollmentRepository.countActiveByGroupIdIn(groupIds)) {
+            counts.put((Long) row[0], (Long) row[1]);
+        }
         return groups.stream()
-                .map(g -> GroupResponse.fromEntity(g, enrollmentRepository.countActiveByGroupId(g.getId())))
+                .map(g -> GroupResponse.fromEntity(g, counts.getOrDefault(g.getId(), 0L)))
                 .toList();
     }
 

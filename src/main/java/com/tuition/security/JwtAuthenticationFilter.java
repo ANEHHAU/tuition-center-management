@@ -24,6 +24,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
+    private final com.tuition.repository.UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(
@@ -47,8 +48,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             username = jwtService.extractUsername(jwt);
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
+                Integer tokenVersion = jwtService.extractTokenVersion(jwt);
+                boolean versionMatches = userRepository.findByUsername(username)
+                        .map(u -> {
+                            int currentVer = u.getTokenVersion() != null ? u.getTokenVersion() : 0;
+                            return tokenVersion == null || tokenVersion == currentVer;
+                        })
+                        .orElse(false);
 
-                if (jwtService.isTokenValid(jwt, userDetails)) {
+                if (versionMatches && jwtService.isTokenValid(jwt, userDetails)) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
