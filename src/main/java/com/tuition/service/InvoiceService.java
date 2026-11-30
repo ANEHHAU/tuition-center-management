@@ -28,9 +28,10 @@ public class InvoiceService {
     private final InvoiceDetailRepository invoiceDetailRepository;
     private final AttendanceRepository attendanceRepository;
     private final UserRepository userRepository;
+    private final ArchiveService archiveService;
 
     /**
-     * Tạo hóa đơn cho 1 học sinh theo tháng/năm
+     * Tạo hóa đơn cho 1 học sinh theo tháng/năm và giáo viên
      */
     @Transactional
     @Auditable(action = "GENERATE", entityType = "INVOICE")
@@ -38,13 +39,32 @@ public class InvoiceService {
         User student = userRepository.findById(studentId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy học sinh"));
 
-        // Kiểm tra xem đã có hóa đơn chưa
-        Optional<Invoice> existingInvoice = invoiceRepository.findByStudentIdAndMonthAndYear(studentId, month, year);
+        User teacher = resolveInvoiceTeacher(student, month, year, currentUser);
+
+        // Kiểm tra xem đã có hóa đơn của (học sinh, giáo viên, tháng, năm) này chưa
+        Optional<Invoice> existingInvoice = invoiceRepository.findByStudentIdAndTeacherIdAndMonthAndYear(
+                studentId, teacher.getId(), month, year);
         if (existingInvoice.isPresent()) {
             throw new BusinessException("Hóa đơn cho học sinh này trong tháng " + month + "/" + year + " đã tồn tại.");
         }
 
-        return createOrUpdateInvoice(student, month, year, currentUser, new Invoice());
+        return createOrUpdateInvoice(student, teacher, month, year, currentUser, new Invoice());
+    }
+
+    private User resolveInvoiceTeacher(User student, Integer month, Integer year, User currentUser) {
+        if (currentUser.getRole() == Role.TEACHER) {
+            return currentUser;
+        }
+        if (student.getCreatedById() != null) {
+            return userRepository.findById(student.getCreatedById())
+                    .orElseThrow(() -> new BusinessException("Không tìm thấy giáo viên quản lý học sinh"));
+        }
+        LocalDate fromDate = LocalDate.of(year, month, 1);
+        LocalDate toDate = fromDate.withDayOfMonth(fromDate.lengthOfMonth());
+        return attendanceRepository.findByStudentIdAndSessionDateBetween(student.getId(), fromDate, toDate).stream()
+                .map(a -> a.getSession().getGroup().getTeacher())
+                .findFirst()
+                .orElseThrow(() -> new BusinessException("Không xác định được giáo viên cho hóa đơn này"));
     }
 
     /**
@@ -55,24 +75,28 @@ public class InvoiceService {
     public InvoiceResponse regenerate(Long invoiceId, User currentUser) {
         Invoice invoice = invoiceRepository.findById(invoiceId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy hóa đơn"));
-        
+        checkInvoiceOwnership(invoice, currentUser);
+
         if (invoice.getInvoiceStatus() == InvoiceDocumentStatus.FINALIZED) {
             throw new BusinessException("Không thể tính lại hóa đơn đã được chốt (FINALIZED).");
         }
+
+        User teacher = invoice.getTeacher() != null
+                ? invoice.getTeacher()
+                : resolveInvoiceTeacher(invoice.getStudent(), invoice.getMonth(), invoice.getYear(), currentUser);
 
         // Xóa chi tiết cũ
         invoice.getDetails().clear();
         invoiceDetailRepository.deleteAll(invoiceDetailRepository.findByInvoiceId(invoiceId));
 
-        return createOrUpdateInvoice(invoice.getStudent(), invoice.getMonth(), invoice.getYear(), currentUser, invoice);
+        return createOrUpdateInvoice(invoice.getStudent(), teacher, invoice.getMonth(), invoice.getYear(), currentUser, invoice);
     }
 
-    private InvoiceResponse createOrUpdateInvoice(User student, Integer month, Integer year, User currentUser, Invoice invoice) {
-        // Tìm ngày đầu tháng và cuối tháng
+    private InvoiceResponse createOrUpdateInvoice(User student, User teacher, Integer month, Integer year, User currentUser, Invoice invoice) {
         LocalDate fromDate = LocalDate.of(year, month, 1);
         LocalDate toDate = fromDate.withDayOfMonth(fromDate.lengthOfMonth());
 
-        // Lấy tất cả attendance của HS trong tháng
+        // Lấy tất cả attendance của HS trong tháng, lọc đúng giáo viên & chỉ tính buổi CÓ MẶT (1 = PRESENT)
         List<Attendance> attendances = attendanceRepository.findByStudentIdAndSessionDateBetween(student.getId(), fromDate, toDate);
 
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -80,59 +104,46 @@ public class InvoiceService {
 
         for (Attendance a : attendances) {
             Session s = a.getSession();
-            // Chỉ tính session COMPLETED (hoặc SCHEDULED đã điểm danh)
             if (s.getStatus() == SessionStatus.CANCELLED) continue;
+            if (!s.getGroup().getTeacher().getId().equals(teacher.getId())) continue;
 
-            boolean shouldCharge = false;
-            switch (a.getStatus()) {
-                case PRESENT:
-                case ABSENT: // Mặc định vắng mặt không phép vẫn tính tiền
-                    shouldCharge = true;
-                    break;
-                case EXCUSED:
-                case CANCELLED:
-                    shouldCharge = false;
-                    break;
-            }
+            // Điểm danh đơn giản: chỉ tính tiền khi có mặt (PRESENT / 1), vắng (ABSENT / 0) không tính tiền
+            if (a.getStatus() != AttendanceStatus.PRESENT) continue;
 
-            if (shouldCharge) {
-                BigDecimal price = a.getPriceSnapshot() != null ? a.getPriceSnapshot() : BigDecimal.ZERO;
-                totalAmount = totalAmount.add(price);
+            BigDecimal price = a.getPriceSnapshot() != null ? a.getPriceSnapshot() : BigDecimal.ZERO;
+            totalAmount = totalAmount.add(price);
 
-                InvoiceDetail detail = InvoiceDetail.builder()
-                        .invoice(invoice)
-                        .attendance(a)
-                        .course(s.getGroup().getCourse())
-                        .price(price)
-                        .sessionDate(s.getDate())
-                        .status(a.getStatus())
-                        .build();
-                details.add(detail);
-            }
+            InvoiceDetail detail = InvoiceDetail.builder()
+                    .invoice(invoice)
+                    .attendance(a)
+                    .course(a.getCourse() != null ? a.getCourse() : s.getGroup().getCourse())
+                    .price(price)
+                    .sessionDate(s.getDate())
+                    .status(a.getStatus())
+                    .build();
+            details.add(detail);
         }
 
         if (details.isEmpty()) {
-            throw new BusinessException("Học sinh không có buổi học nào bị tính phí trong tháng này.");
+            throw new BusinessException("Học sinh không có buổi học nào có mặt để tính phí trong tháng này.");
         }
 
         invoice.setStudent(student);
+        invoice.setTeacher(teacher);
         invoice.setMonth(month);
         invoice.setYear(year);
         invoice.setTotalSessions(details.size());
         invoice.setTotalAmount(totalAmount);
-        
-        // Cập nhật status dựa trên paidAmount
+
         if (invoice.getPaidAmount() == null) invoice.setPaidAmount(BigDecimal.ZERO);
         updateInvoiceStatus(invoice);
 
         invoice.setNeedRegenerate(false);
         invoice.setGeneratedBy(currentUser);
         invoice.setGeneratedAt(java.time.LocalDateTime.now());
-        
-        // Lưu invoice trước để có ID
+
         Invoice savedInvoice = invoiceRepository.save(invoice);
-        
-        // Lưu details
+
         details.forEach(d -> d.setInvoice(savedInvoice));
         invoiceDetailRepository.saveAll(details);
         savedInvoice.setDetails(details);
@@ -141,47 +152,79 @@ public class InvoiceService {
     }
 
     /**
-     * Đổi trạng thái hóa đơn thành FINALIZED
+     * Đổi trạng thái hóa đơn thành FINALIZED (có kiểm tra quyền sở hữu)
      */
     @Transactional
     @Auditable(action = "FINALIZE", entityType = "INVOICE")
-    public InvoiceResponse finalize(Long invoiceId) {
+    public InvoiceResponse finalize(Long invoiceId, User currentUser) {
         Invoice invoice = invoiceRepository.findById(invoiceId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy hóa đơn"));
+        checkInvoiceOwnership(invoice, currentUser);
         invoice.setInvoiceStatus(InvoiceDocumentStatus.FINALIZED);
-        return InvoiceResponse.fromEntity(invoiceRepository.save(invoice));
+        Invoice saved = invoiceRepository.save(invoice);
+        archiveService.snapshotInvoice(saved, "TAX_SNAPSHOT", "Chốt hóa đơn kỳ " + saved.getMonth() + "/" + saved.getYear(), currentUser.getUsername());
+        return InvoiceResponse.fromEntity(saved);
     }
 
     /**
-     * Tạo hóa đơn cho tất cả học sinh của 1 giáo viên trong 1 tháng
+     * Tạo hóa đơn cho tất cả học sinh có điểm danh/học với giáo viên trong tháng
      */
     @Transactional
     public List<InvoiceResponse> generateForTeacher(Long teacherId, Integer month, Integer year, User currentUser) {
-        List<User> students = userRepository.findByRoleAndCreatedById(Role.STUDENT, teacherId);
+        User teacher = userRepository.findById(teacherId)
+                .orElseThrow(() -> new BusinessException("Không tìm thấy giáo viên"));
+        LocalDate fromDate = LocalDate.of(year, month, 1);
+        LocalDate toDate = fromDate.withDayOfMonth(fromDate.lengthOfMonth());
+
+        // Lấy tất cả học sinh thuộc giáo viên (tạo bởi GV hoặc có mặt trong buổi học của GV tháng đó)
+        List<User> createdStudents = userRepository.findByRoleAndCreatedById(Role.STUDENT, teacherId);
+        List<User> attendedStudents = attendanceRepository.findAll().stream()
+                .filter(a -> a.getStatus() == AttendanceStatus.PRESENT
+                        && !a.getSession().getDate().isBefore(fromDate)
+                        && !a.getSession().getDate().isAfter(toDate)
+                        && a.getSession().getGroup().getTeacher().getId().equals(teacherId))
+                .map(Attendance::getStudent)
+                .toList();
+
+        List<User> allStudents = java.util.stream.Stream.concat(createdStudents.stream(), attendedStudents.stream())
+                .distinct()
+                .toList();
+
         List<InvoiceResponse> responses = new ArrayList<>();
-        for (User student : students) {
+        for (User student : allStudents) {
             try {
-                responses.add(generateForStudent(student.getId(), month, year, currentUser));
+                if (invoiceRepository.findByStudentIdAndTeacherIdAndMonthAndYear(student.getId(), teacher.getId(), month, year).isEmpty()) {
+                    responses.add(createOrUpdateInvoice(student, teacher, month, year, currentUser, new Invoice()));
+                }
             } catch (BusinessException e) {
-                // Bỏ qua nếu không có buổi học nào hoặc đã tạo
                 log.info("Bỏ qua học sinh {}: {}", student.getId(), e.getMessage());
             }
         }
         return responses;
     }
 
+    private void checkInvoiceOwnership(Invoice invoice, User currentUser) {
+        if (currentUser.getRole() == Role.TEACHER) {
+            Long ownerTeacherId = invoice.getTeacher() != null
+                    ? invoice.getTeacher().getId()
+                    : invoice.getStudent().getCreatedById();
+            if (ownerTeacherId == null || !ownerTeacherId.equals(currentUser.getId())) {
+                throw new BusinessException("Bạn không có quyền thao tác trên hóa đơn này");
+            }
+        }
+    }
+
     @Transactional(readOnly = true)
     public InvoiceResponse getById(Long id, User currentUser) {
         Invoice invoice = invoiceRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy hóa đơn"));
-        
-        // Phân quyền
+
         if (currentUser.getRole() == Role.STUDENT && !invoice.getStudent().getId().equals(currentUser.getId())) {
             throw new BusinessException("Bạn không có quyền xem hóa đơn này");
-        } else if (currentUser.getRole() == Role.TEACHER && !invoice.getStudent().getCreatedById().equals(currentUser.getId())) {
-            throw new BusinessException("Bạn không có quyền xem hóa đơn này");
+        } else if (currentUser.getRole() == Role.TEACHER) {
+            checkInvoiceOwnership(invoice, currentUser);
         }
-        
+
         return InvoiceResponse.fromEntity(invoice);
     }
 

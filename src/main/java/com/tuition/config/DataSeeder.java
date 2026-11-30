@@ -174,10 +174,8 @@ public class DataSeeder implements CommandLineRunner {
                             attendance.setPriceSnapshot(group.getCourse().getPricePerSession());
                             
                             int rand = random.nextInt(100);
-                            if (rand < 70) attendance.setStatus(AttendanceStatus.PRESENT);
-                            else if (rand < 80) attendance.setStatus(AttendanceStatus.ABSENT);
-                            else if (rand < 95) attendance.setStatus(AttendanceStatus.EXCUSED);
-                            else attendance.setStatus(AttendanceStatus.CANCELLED);
+                            if (rand < 80) attendance.setStatus(AttendanceStatus.PRESENT);
+                            else attendance.setStatus(AttendanceStatus.ABSENT);
                             
                             attendanceRepository.save(attendance);
                         }

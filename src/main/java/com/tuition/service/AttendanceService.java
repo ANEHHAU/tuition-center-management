@@ -30,37 +30,32 @@ public class AttendanceService {
     private final SessionService sessionService;
     private final UserRepository userRepository;
     private final com.tuition.repository.InvoiceRepository invoiceRepository;
+    private final com.tuition.repository.TeacherStudentRepository teacherStudentRepository;
 
     /**
      * Lấy danh sách HS cần điểm danh cho 1 session.
-     * Query enrollment active tại session.date (KHÔNG dùng ngày hiện tại).
-     * Kèm theo trạng thái điểm danh hiện tại (nếu đã điểm).
+     * Tách khỏi ràng buộc cứng joinDate/leaveDate, đồng thời bỏ N+1 query bằng 1 query findBySessionId.
      */
     @Transactional(readOnly = true)
     public AttendanceResponse getStudentsToAttend(Long sessionId) {
         Session session = sessionService.getSessionOrThrow(sessionId);
-        LocalDate sessionDate = session.getDate();
         Long groupId = session.getGroup().getId();
 
-        // Lấy enrollment active tại ngày session
-        List<Enrollment> activeEnrollments = enrollmentRepository.findByGroupIdAndStatus(groupId, EnrollmentStatus.ACTIVE)
-                .stream()
-                .filter(e -> !e.getJoinDate().isAfter(sessionDate)
-                        && (e.getLeaveDate() == null || !e.getLeaveDate().isBefore(sessionDate)))
-                .toList();
+        List<Enrollment> activeEnrollments = enrollmentRepository.findByGroupIdAndStatus(groupId, EnrollmentStatus.ACTIVE);
+        java.util.Map<Long, Attendance> existingMap = attendanceRepository.findBySessionId(sessionId).stream()
+                .collect(java.util.stream.Collectors.toMap(a -> a.getStudent().getId(), a -> a, (a, b) -> a));
 
         List<AttendanceResponse.AttendanceItem> items = new ArrayList<>();
         for (Enrollment enrollment : activeEnrollments) {
             User student = enrollment.getStudent();
-            // Tìm attendance hiện tại (nếu đã điểm danh)
-            var existing = attendanceRepository.findBySessionIdAndStudentId(sessionId, student.getId());
+            Attendance existing = existingMap.get(student.getId());
             items.add(new AttendanceResponse.AttendanceItem(
                     student.getId(),
                     student.getFullName(),
-                    existing.map(Attendance::getStatus).orElse(null),
-                    existing.map(Attendance::getNote).orElse(null),
-                    existing.map(Attendance::getRecordedAt).orElse(null),
-                    existing.map(Attendance::getPriceSnapshot).orElse(null)
+                    existing != null ? existing.getStatus() : null,
+                    existing != null ? existing.getNote() : null,
+                    existing != null ? existing.getRecordedAt() : null,
+                    existing != null ? existing.getPriceSnapshot() : null
             ));
         }
 
@@ -68,24 +63,23 @@ public class AttendanceService {
     }
 
     /**
-     * Lưu/cập nhật điểm danh cho 1 session.
-     * - Validate session thuộc teacher
-     * - price_snapshot = course.price_per_session (chốt giá tại thời điểm điểm danh)
-     * - Nếu đã có → update; chưa có → insert
+     * Lưu/cập nhật điểm danh (chỉ PRESENT / ABSENT = 1 / 0) cho 1 session.
      */
     @Transactional
     public AttendanceResponse saveAttendance(Long sessionId, List<AttendanceItemRequest> items, User currentUser) {
         Session session = sessionService.getSessionOrThrow(sessionId);
         Group group = session.getGroup();
+        Course course = group.getCourse();
+        User teacher = group.getTeacher();
 
-        // Check quyền: session thuộc teacher hiện tại hoặc ADMIN
         if (currentUser.getRole() != Role.ADMIN
-                && !group.getTeacher().getId().equals(currentUser.getId())) {
+                && !teacher.getId().equals(currentUser.getId())) {
             throw new BusinessException("Bạn không có quyền điểm danh cho buổi học này");
         }
 
-        // Lấy giá hiện tại của course để snapshot
-        BigDecimal priceSnapshot = group.getCourse().getPricePerSession();
+        BigDecimal priceSnapshot = course.getPricePerSession();
+        java.util.Map<Long, Attendance> existingMap = attendanceRepository.findBySessionId(sessionId).stream()
+                .collect(java.util.stream.Collectors.toMap(a -> a.getStudent().getId(), a -> a, (a, b) -> a));
 
         List<AttendanceResponse.AttendanceItem> responseItems = new ArrayList<>();
 
@@ -93,30 +87,37 @@ public class AttendanceService {
             User student = userRepository.findById(item.studentId())
                     .orElseThrow(() -> new BusinessException("Không tìm thấy học sinh với id: " + item.studentId()));
 
-            // Tìm attendance đã có hoặc tạo mới
-            Attendance attendance = attendanceRepository
-                    .findBySessionIdAndStudentId(sessionId, item.studentId())
-                    .orElse(Attendance.builder()
-                            .session(session)
-                            .student(student)
-                            .priceSnapshot(priceSnapshot)
-                            .build());
+            boolean isBannedByTeacher = teacherStudentRepository
+                    .existsByTeacherIdAndStudentIdAndStatus(teacher.getId(), student.getId(), UserStatus.INACTIVE);
+            if (isBannedByTeacher) {
+                throw new BusinessException("Học sinh " + student.getFullName() + " đang bị khóa (INACTIVE) bởi giáo viên");
+            }
 
+            Attendance attendance = existingMap.getOrDefault(item.studentId(), Attendance.builder()
+                    .session(session)
+                    .group(group)
+                    .course(course)
+                    .student(student)
+                    .priceSnapshot(priceSnapshot)
+                    .build());
+
+            attendance.setGroup(group);
+            attendance.setCourse(course);
             attendance.setStatus(item.status());
+            attendance.setIsPresent(item.status() == AttendanceStatus.PRESENT);
             attendance.setNote(item.note());
             attendance.setRecordedBy(currentUser);
             attendance.setRecordedAt(LocalDateTime.now());
 
-            // Chỉ set priceSnapshot cho record mới (chưa có id)
             if (attendance.getId() == null) {
                 attendance.setPriceSnapshot(priceSnapshot);
             }
 
             Attendance saved = attendanceRepository.save(attendance);
 
-            // Check invoice for this month
-            invoiceRepository.findByStudentIdAndMonthAndYear(
+            invoiceRepository.findByStudentIdAndTeacherIdAndMonthAndYear(
                     student.getId(),
+                    teacher.getId(),
                     session.getDate().getMonthValue(),
                     session.getDate().getYear()
             ).ifPresent(invoice -> {
@@ -137,7 +138,6 @@ public class AttendanceService {
             ));
         }
 
-        // Sau khi điểm danh xong, tự chuyển session SCHEDULED -> COMPLETED
         if (session.getStatus() == SessionStatus.SCHEDULED) {
             session.setStatus(SessionStatus.COMPLETED);
         }

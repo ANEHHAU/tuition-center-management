@@ -7,7 +7,12 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "courses")
+@Table(
+    name = "courses",
+    indexes = {
+        @Index(name = "idx_courses_teacher_status", columnList = "teacher_id, status")
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -47,6 +52,12 @@ public class Course {
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by", length = 50)
+    private String deletedBy;
 
     @PrePersist
     protected void onCreate() {

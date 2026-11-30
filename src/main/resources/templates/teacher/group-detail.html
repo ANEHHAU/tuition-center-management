@@ -318,9 +318,8 @@
                         <div class="font-medium text-gray-800 mb-2 md:mb-0">${item.studentName}</div>
                         <div class="flex flex-col md:flex-row items-start md:items-center space-y-2 md:space-y-0 md:space-x-4">
                             <div class="flex space-x-4">
-                                <label class="flex items-center space-x-1"><input type="radio" name="att_${item.studentId}" value="PRESENT" class="text-green-600" ${item.status === 'PRESENT' || !item.status ? 'checked' : ''}><span class="text-sm text-green-700">Có mặt</span></label>
-                                <label class="flex items-center space-x-1"><input type="radio" name="att_${item.studentId}" value="ABSENT" class="text-red-600" ${item.status === 'ABSENT' ? 'checked' : ''}><span class="text-sm text-red-700">Vắng</span></label>
-                                <label class="flex items-center space-x-1"><input type="radio" name="att_${item.studentId}" value="EXCUSED" class="text-yellow-600" ${item.status === 'EXCUSED' ? 'checked' : ''}><span class="text-sm text-yellow-700">Có phép</span></label>
+                                <label class="flex items-center space-x-1"><input type="radio" name="att_${item.studentId}" value="PRESENT" class="text-green-600" ${item.status === 'PRESENT' || !item.status ? 'checked' : ''}><span class="text-sm text-green-700">Có mặt (1)</span></label>
+                                <label class="flex items-center space-x-1"><input type="radio" name="att_${item.studentId}" value="ABSENT" class="text-red-600" ${item.status === 'ABSENT' ? 'checked' : ''}><span class="text-sm text-red-700">Vắng (0)</span></label>
                             </div>
                             <input type="text" class="att-note border-gray-300 rounded text-sm w-full md:w-40" placeholder="Ghi chú" value="${item.note || ''}">
                         </div>

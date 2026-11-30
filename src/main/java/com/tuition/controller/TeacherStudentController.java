@@ -47,6 +47,14 @@ public class TeacherStudentController {
         return teacherService.createStudent(getCurrentUser(userDetails), req);
     }
 
+    @PostMapping("/bulk-import")
+    @ResponseStatus(HttpStatus.CREATED)
+    public com.tuition.dto.BulkImportStudentsResponse bulkImportStudents(
+            @RequestBody @Valid com.tuition.dto.BulkImportStudentsRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return teacherService.bulkImportStudents(getCurrentUser(userDetails), req);
+    }
+
     @PutMapping("/{id}")
     public UserResponse updateStudent(
             @PathVariable Long id,

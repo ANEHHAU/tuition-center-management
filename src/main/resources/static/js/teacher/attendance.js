@@ -82,15 +82,11 @@ const AttendanceManager = {
                         <div class="flex space-x-4">
                             <label class="flex items-center space-x-1 cursor-pointer">
                                 <input type="radio" name="status_${item.studentId}" value="PRESENT" class="text-green-600 focus:ring-green-500" ${item.status === 'PRESENT' ? 'checked' : ''} ${!item.status ? 'checked' : ''}>
-                                <span class="text-sm text-green-700">Có mặt</span>
+                                <span class="text-sm text-green-700">Có mặt (1)</span>
                             </label>
                             <label class="flex items-center space-x-1 cursor-pointer">
                                 <input type="radio" name="status_${item.studentId}" value="ABSENT" class="text-red-600 focus:ring-red-500" ${item.status === 'ABSENT' ? 'checked' : ''}>
-                                <span class="text-sm text-red-700">Vắng</span>
-                            </label>
-                            <label class="flex items-center space-x-1 cursor-pointer">
-                                <input type="radio" name="status_${item.studentId}" value="EXCUSED" class="text-yellow-600 focus:ring-yellow-500" ${item.status === 'EXCUSED' ? 'checked' : ''}>
-                                <span class="text-sm text-yellow-700">Có phép</span>
+                                <span class="text-sm text-red-700">Vắng (0)</span>
                             </label>
                         </div>
                         <input type="text" class="note-input border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm w-full md:w-48" placeholder="Ghi chú..." value="${item.note || ''}">

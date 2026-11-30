@@ -55,6 +55,10 @@ public class AuthService {
      * Hàm nội bộ kiểm tra trùng lặp và lưu User mới.
      */
     private UserResponse createUserInternal(RegisterRequest req) {
+        if (req.role() == Role.ADMIN && userRepository.existsByRole(Role.ADMIN)) {
+            throw new BusinessException("Hệ thống chỉ cho phép tồn tại duy nhất 1 tài khoản ADMIN");
+        }
+
         if (userRepository.existsByUsername(req.username())) {
             throw new BusinessException("Username đã tồn tại trong hệ thống");
         }

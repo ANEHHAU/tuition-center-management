@@ -92,15 +92,23 @@ public class StudentService {
     public StudentSessionResponse getSessionDetail(User student, Long sessionId) {
         Session session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy buổi học"));
-        
+
+        boolean isEnrolled = enrollmentRepository
+                .findByStudentIdAndGroupIdAndStatus(student.getId(), session.getGroup().getId(), EnrollmentStatus.ACTIVE)
+                .isPresent();
+        Optional<Attendance> attendanceOpt = attendanceRepository.findBySessionIdAndStudentId(sessionId, student.getId());
+        if (!isEnrolled && attendanceOpt.isEmpty()) {
+            throw new BusinessException("Bạn không có quyền xem buổi học này");
+        }
+
         StudentSessionResponse resp = StudentSessionResponse.fromEntity(session);
-        
+
         // Attach student's attendance
-        attendanceRepository.findBySessionIdAndStudentId(sessionId, student.getId()).ifPresent(att -> {
+        attendanceOpt.ifPresent(att -> {
             resp.setMyAttendanceStatus(att.getStatus());
             resp.setMyAttendanceNote(att.getNote());
         });
-        
+
         return resp;
     }
 
@@ -140,106 +148,81 @@ public class StudentService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getAttendanceStats(User student, LocalDate from, LocalDate to) {
-        List<Enrollment> enrollments = enrollmentRepository.findByStudentIdAndStatus(student.getId(), EnrollmentStatus.ACTIVE);
-        long present = 0, absent = 0, excused = 0, total = 0;
-        
-        for (Enrollment e : enrollments) {
-            List<Session> sessions = sessionRepository.findByGroupIdAndDateBetween(e.getGroup().getId(), from, to);
-            for (Session s : sessions) {
-                Optional<Attendance> att = attendanceRepository.findBySessionIdAndStudentId(s.getId(), student.getId());
-                if (att.isPresent()) {
-                    total++;
-                    switch (att.get().getStatus()) {
-                        case PRESENT -> present++;
-                        case ABSENT -> absent++;
-                        case EXCUSED -> excused++;
-                    }
-                }
-            }
-        }
-        
+        long present = attendanceRepository.countByStudentIdAndStatusAndSessionDateBetween(
+                student.getId(), AttendanceStatus.PRESENT, from, to);
+        long absent = attendanceRepository.countByStudentIdAndStatusAndSessionDateBetween(
+                student.getId(), AttendanceStatus.ABSENT, from, to);
+        long total = present + absent;
+
         double rate = total == 0 ? 0 : (double) present / total * 100;
         return Map.of(
                 "present", present,
                 "absent", absent,
-                "excused", excused,
+                "excused", 0L,
                 "total", total,
                 "rate", Math.round(rate * 10.0) / 10.0
         );
     }
-    
+
     @Transactional(readOnly = true)
     public PageResponse<StudentAttendanceResponse> getAttendanceHistory(User student, LocalDate from, LocalDate to, Long courseId, AttendanceStatus status, BaseSearchRequest request) {
-        List<Enrollment> enrollments = enrollmentRepository.findByStudentIdAndStatus(student.getId(), EnrollmentStatus.ACTIVE);
-        List<StudentAttendanceResponse> items = new ArrayList<>();
-        
-        for (Enrollment e : enrollments) {
-            if (courseId != null && !e.getGroup().getCourse().getId().equals(courseId)) continue;
-            
-            List<Session> sessions = sessionRepository.findByGroupIdAndDateBetween(e.getGroup().getId(), from, to);
-            for (Session s : sessions) {
-                Optional<Attendance> att = attendanceRepository.findBySessionIdAndStudentId(s.getId(), student.getId());
-                if (att.isPresent()) {
-                    if (status == null || att.get().getStatus() == status) {
-                        items.add(StudentAttendanceResponse.fromEntity(att.get()));
-                    }
-                }
-            }
-        }
-        
-        items.sort(Comparator.comparing(StudentAttendanceResponse::getSessionDate).reversed());
-        
-        int start = request.getPage() * request.getSize();
-        int end = Math.min((start + request.getSize()), items.size());
-        List<StudentAttendanceResponse> pageContent = start <= end && start < items.size() ? items.subList(start, end) : Collections.emptyList();
-        
-        return PageResponse.of(new PageImpl<>(pageContent, PageRequest.of(request.getPage(), request.getSize()), items.size()));
+        Pageable pageable = PageRequest.of(request.getPage(), request.getSize());
+        Page<Attendance> page = attendanceRepository.findStudentHistoryPaged(
+                student.getId(), from, to, courseId, status, pageable);
+        return PageResponse.of(page.map(StudentAttendanceResponse::fromEntity));
     }
     
     @Transactional
     public void notifyPayment(User student, Long invoiceId, Map<String, Object> payload) {
         Invoice invoice = invoiceRepository.findById(invoiceId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy hóa đơn"));
-                
+
         if (!invoice.getStudent().getId().equals(student.getId())) {
             throw new BusinessException("Hóa đơn không thuộc về bạn");
         }
-        
-        BigDecimal amount = new BigDecimal(payload.get("amount").toString());
-        String methodStr = payload.get("method").toString();
+
+        if (payload == null || payload.get("amount") == null) {
+            throw new BusinessException("Vui lòng nhập số tiền thanh toán");
+        }
+
+        BigDecimal amount;
+        try {
+            amount = new BigDecimal(payload.get("amount").toString());
+        } catch (NumberFormatException e) {
+            throw new BusinessException("Số tiền thanh toán không hợp lệ");
+        }
+
+        BigDecimal remaining = invoice.getTotalAmount().subtract(invoice.getPaidAmount());
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("Số tiền thanh toán phải lớn hơn 0");
+        }
+        if (amount.compareTo(remaining) > 0) {
+            throw new BusinessException("Số tiền thanh toán vượt quá số tiền còn nợ (" + remaining + ")");
+        }
+
+        String methodStr = payload.get("method") != null ? payload.get("method").toString() : "BANK_TRANSFER";
         String note = payload.getOrDefault("note", "").toString();
-        
+
         PaymentMethod method;
         try {
             method = PaymentMethod.valueOf(methodStr);
         } catch (Exception e) {
             method = PaymentMethod.BANK_TRANSFER;
         }
-        
-        // Add note indicating it's reported by student
-        String finalNote = "[HS BÁO CK] " + note;
-        
+
+        // Chỉ tạo yêu cầu thanh toán ở trạng thái PENDING, tuyệt đối không tự cộng vào paidAmount
+        String finalNote = "[HS BÁO CK - CHỜ XÁC NHẬN] " + note;
+
         Payment payment = Payment.builder()
                 .invoice(invoice)
                 .amount(amount)
                 .method(method)
+                .status(PaymentStatus.PENDING)
                 .paidAt(java.time.LocalDateTime.now())
-                .recordedBy(student) // Student recorded it
+                .recordedBy(student)
                 .note(finalNote)
                 .build();
-                
+
         paymentRepository.save(payment);
-        
-        // Update invoice
-        BigDecimal newPaidAmount = invoice.getPaidAmount().add(amount);
-        invoice.setPaidAmount(newPaidAmount);
-        
-        if (newPaidAmount.compareTo(invoice.getTotalAmount()) >= 0) {
-            invoice.setStatus(InvoiceStatus.PAID);
-        } else if (newPaidAmount.compareTo(BigDecimal.ZERO) > 0) {
-            invoice.setStatus(InvoiceStatus.PARTIAL);
-        }
-        
-        invoiceRepository.save(invoice);
     }
 }

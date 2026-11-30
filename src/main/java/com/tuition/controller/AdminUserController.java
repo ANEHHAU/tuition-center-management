@@ -47,6 +47,12 @@ public class AdminUserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminUserService.createUser(req));
     }
 
+    @PostMapping("/bulk-import")
+    public ResponseEntity<com.tuition.dto.BulkImportStudentsResponse> bulkImportStudents(
+            @Valid @RequestBody com.tuition.dto.BulkImportStudentsRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(adminUserService.bulkImportStudents(req));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<UserResponse> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest req) {
         return ResponseEntity.ok(adminUserService.updateUser(id, req));

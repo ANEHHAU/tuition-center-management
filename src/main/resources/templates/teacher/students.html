@@ -16,6 +16,10 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
           <span>Làm mới</span>
         </button>
+        <button onclick="BulkImportManager.open()" class="px-4 py-2 bg-green-600 text-white rounded-lg shadow hover:bg-green-700 transition flex items-center space-x-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          <span>Import nhanh từ Sheet</span>
+        </button>
         <button onclick="StudentManager.openCreateModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg shadow hover:bg-blue-700 transition flex items-center space-x-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
           <span>Tạo mới tài khoản học sinh</span>
@@ -184,8 +188,99 @@
         </div>
     </div>
 
+    <!-- Modal Import nhanh học sinh từ Sheet/Excel -->
+    <div id="bulkImportModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50">
+      <div class="flex items-center justify-center min-h-screen px-4 py-8">
+        <div class="bg-white rounded-xl shadow-lg w-full max-w-2xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-bold text-gray-900">Import nhanh học sinh từ Sheet / Excel</h3>
+            <button type="button" onclick="BulkImportManager.close()" class="text-gray-400 hover:text-gray-500">✕</button>
+          </div>
+          <div class="p-6 space-y-4">
+            <p class="text-xs text-gray-500">Copy các dòng từ Google Sheet / Excel và dán vào ô dưới (mỗi dòng 1 học sinh, các cột cách nhau bởi Tab hoặc dấu phẩy):<br>
+              <code class="bg-gray-100 px-1 py-0.5 rounded">Họ và tên | SĐT | Email | Địa chỉ | Ghi chú</code> (chỉ bắt buộc Họ và tên).
+            </p>
+            <textarea id="bulkSheetInput" rows="6" class="w-full border-gray-300 rounded-md shadow-sm text-sm font-mono focus:ring-blue-500 focus:border-blue-500" placeholder="Nguyễn Văn A&#9;0912345678&#9;a@gmail.com&#9;Hà Nội&#9;Lớp 9A"></textarea>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Mật khẩu mặc định</label>
+                <input type="text" id="bulkDefaultPassword" value="123456" class="w-full border-gray-300 rounded-md shadow-sm text-sm focus:ring-blue-500 focus:border-blue-500">
+              </div>
+              <div class="pt-5">
+                <label class="inline-flex items-center space-x-2 cursor-pointer">
+                  <input type="checkbox" id="bulkRandomPassword" class="rounded text-blue-600 focus:ring-blue-500" onchange="document.getElementById('bulkDefaultPassword').disabled = this.checked">
+                  <span class="text-sm font-medium text-gray-700">Random mật khẩu ngẫu nhiên từng em</span>
+                </label>
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Tự động thêm vào nhóm (tùy chọn)</label>
+              <select id="bulkGroupId" class="w-full border-gray-300 rounded-md shadow-sm text-sm focus:ring-blue-500 focus:border-blue-500">
+                <option value="">-- Không thêm vào nhóm ngay --</option>
+              </select>
+            </div>
+            <div id="bulkResultBox" class="hidden bg-gray-50 border rounded-md p-3 max-h-48 overflow-y-auto text-xs space-y-1"></div>
+            <div class="pt-2 flex justify-end space-x-3">
+              <button type="button" onclick="BulkImportManager.close()" class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50">Đóng</button>
+              <button type="button" onclick="BulkImportManager.submit()" class="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 font-medium">Tạo tài khoản hàng loạt</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script th:src="@{/js/teacher/student.js}"></script>
     <script>
+      const BulkImportManager = {
+        async open() {
+          document.getElementById('bulkResultBox').classList.add('hidden');
+          document.getElementById('bulkImportModal').classList.remove('hidden');
+          try {
+            const groups = await window.apiFetch('/api/teacher/groups');
+            const sel = document.getElementById('bulkGroupId');
+            sel.innerHTML = '<option value="">-- Không thêm vào nhóm ngay --</option>' +
+              (groups || []).map(g => `<option value="${g.id}">${g.name} (${g.courseName || ''})</option>`).join('');
+          } catch (e) {}
+        },
+        close() {
+          document.getElementById('bulkImportModal').classList.add('hidden');
+        },
+        async submit() {
+          const raw = document.getElementById('bulkSheetInput').value.trim();
+          if (!raw) return alert('Vui lòng dán dữ liệu học sinh!');
+          const lines = raw.split(/\r?\n/).filter(l => l.trim().length > 0);
+          const students = lines.map(line => {
+            const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+            return {
+              fullName: (cols[0] || '').trim(),
+              phone: (cols[1] || '').trim() || null,
+              email: (cols[2] || '').trim() || null,
+              address: (cols[3] || '').trim() || null,
+              note: (cols[4] || '').trim() || null
+            };
+          }).filter(s => s.fullName);
+          if (students.length === 0) return alert('Không tìm thấy dòng hợp lệ nào!');
+          const randomPassword = document.getElementById('bulkRandomPassword').checked;
+          const defaultPassword = document.getElementById('bulkDefaultPassword').value.trim();
+          const groupVal = document.getElementById('bulkGroupId').value;
+          try {
+            const res = await window.apiFetch('/api/teacher/students/bulk-import', {
+              method: 'POST',
+              body: JSON.stringify({
+                students,
+                randomPassword,
+                defaultPassword: randomPassword ? null : (defaultPassword || '123456'),
+                groupId: groupVal ? parseInt(groupVal) : null
+              })
+            });
+            const box = document.getElementById('bulkResultBox');
+            box.classList.remove('hidden');
+            box.innerHTML = `<div class="font-bold text-green-700 mb-1">Thành công: ${res.createdCount} | Bỏ qua/Lỗi: ${res.skippedCount}</div>` +
+              (res.results || []).map(r => `<div>• <b>${r.fullName}</b> | User: <code>${r.username}</code> | Pass: <code>${r.password || '-'}</code> (${r.status}${r.message ? ' - ' + r.message : ''})</div>`).join('');
+            if (window.StudentManager && StudentManager.loadStudents) StudentManager.loadStudents();
+          } catch (e) { alert(e.message); }
+        }
+      };
       document.addEventListener("DOMContentLoaded", function() {
         window.authService.requireAuth(['TEACHER']);
         StudentManager.init();

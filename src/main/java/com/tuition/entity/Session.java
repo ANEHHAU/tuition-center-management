@@ -15,6 +15,10 @@ import java.time.LocalTime;
     name = "sessions",
     uniqueConstraints = {
         @UniqueConstraint(columnNames = {"group_id", "date", "start_time"})
+    },
+    indexes = {
+        @Index(name = "idx_sessions_group_date", columnList = "group_id, date"),
+        @Index(name = "idx_sessions_course_date", columnList = "course_id, date")
     }
 )
 @Getter
@@ -31,6 +35,10 @@ public class Session {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "group_id", nullable = false)
     private Group group;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "course_id")
+    private Course course;
 
     @Column(nullable = false)
     private LocalDate date;
@@ -64,10 +72,16 @@ public class Session {
         if (this.status == null) {
             this.status = SessionStatus.SCHEDULED;
         }
+        if (this.course == null && this.group != null) {
+            this.course = this.group.getCourse();
+        }
     }
 
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
+        if (this.course == null && this.group != null) {
+            this.course = this.group.getCourse();
+        }
     }
 }

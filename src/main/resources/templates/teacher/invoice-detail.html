@@ -194,15 +194,33 @@
                 // Payments (Assuming the API returns payments. If not, we might need to fetch them separately, but Phase B usually included them in response or as a separate endpoint. Let's fetch them from teacher API if needed, wait, we don't have a specific endpoint for payment list in teacher API based on the prompt. Let's assume they are either in the InvoiceResponse or we just show a message. I'll mock it if it's not in the response).
                 const paymentsList = document.getElementById('paymentsList');
                 if (i.payments && i.payments.length > 0) {
-                    paymentsList.innerHTML = i.payments.map(p => `
+                    paymentsList.innerHTML = i.payments.map(p => {
+                        const badge = p.status === 'PENDING'
+                            ? '<span class="px-2 py-0.5 text-xs rounded-full bg-yellow-100 text-yellow-800 font-medium">Chờ duyệt</span>'
+                            : p.status === 'REJECTED'
+                            ? '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 text-red-800 font-medium">Từ chối</span>'
+                            : '<span class="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-800 font-medium">Đã xác nhận</span>';
+                        const actions = p.status === 'PENDING'
+                            ? `<div class="flex space-x-2 mt-1">
+                                 <button onclick="InvoiceDetailManager.confirmPayment(${p.id})" class="px-2 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700">Duyệt</button>
+                                 <button onclick="InvoiceDetailManager.rejectPayment(${p.id})" class="px-2 py-1 text-xs bg-red-600 text-white rounded hover:bg-red-700">Từ chối</button>
+                               </div>`
+                            : '';
+                        return `
                         <div class="p-4 flex justify-between items-center hover:bg-gray-50">
                             <div>
-                                <div class="font-medium text-gray-800">${new Date(p.paidAt).toLocaleString('vi-VN')}</div>
+                                <div class="font-medium text-gray-800 flex items-center space-x-2">
+                                    <span>${new Date(p.paidAt).toLocaleString('vi-VN')}</span>
+                                    ${badge}
+                                </div>
                                 <div class="text-sm text-gray-500">Phương thức: ${p.method} | Ghi chú: ${p.note || '-'}</div>
                             </div>
-                            <div class="font-bold text-green-600">+${Number(p.amount).toLocaleString('vi-VN')} đ</div>
-                        </div>
-                    `).join('');
+                            <div class="text-right">
+                                <div class="font-bold ${p.status === 'REJECTED' ? 'text-gray-400 line-through' : 'text-green-600'}">+${Number(p.amount).toLocaleString('vi-VN')} đ</div>
+                                ${actions}
+                            </div>
+                        </div>`;
+                    }).join('');
                 } else {
                     paymentsList.innerHTML = '<p class="p-5 text-center text-gray-500">Chưa có giao dịch nào.</p>';
                 }
@@ -218,6 +236,24 @@
                 await window.apiFetch('/api/teacher/invoices/' + this.invoiceId + '/finalize', { method: 'POST' });
                 this.loadInfo();
                 alert('Chốt hóa đơn thành công!');
+            } catch (e) { alert(e.message); }
+        },
+
+        async confirmPayment(paymentId) {
+            if (!confirm('Xác nhận đã nhận được khoản thanh toán này?')) return;
+            try {
+                await window.apiFetch('/api/teacher/invoices/payments/' + paymentId + '/confirm', { method: 'POST' });
+                this.loadInfo();
+                alert('Đã xác nhận thanh toán!');
+            } catch (e) { alert(e.message); }
+        },
+
+        async rejectPayment(paymentId) {
+            if (!confirm('Từ chối thông báo thanh toán này?')) return;
+            try {
+                await window.apiFetch('/api/teacher/invoices/payments/' + paymentId + '/reject', { method: 'POST' });
+                this.loadInfo();
+                alert('Đã từ chối thông báo thanh toán.');
             } catch (e) { alert(e.message); }
         },
         

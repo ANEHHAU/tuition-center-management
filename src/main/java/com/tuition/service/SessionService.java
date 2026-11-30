@@ -54,6 +54,7 @@ public class SessionService {
 
         Session session = Session.builder()
                 .group(group)
+                .course(group.getCourse())
                 .date(req.date())
                 .startTime(req.startTime())
                 .endTime(req.endTime())
@@ -99,12 +100,14 @@ public class SessionService {
         session.setStatus(SessionStatus.CANCELLED);
         sessionRepository.save(session);
 
-        // Chuyển tất cả attendance của session này sang CANCELLED
+        // Buổi học bị hủy -> chuyển attendance sang ABSENT (0 - không tính tiền)
         List<com.tuition.entity.Attendance> attendances = attendanceRepository.findBySessionId(id);
         for (com.tuition.entity.Attendance a : attendances) {
-            a.setStatus(AttendanceStatus.CANCELLED);
-            invoiceRepository.findByStudentIdAndMonthAndYear(
+            a.setStatus(AttendanceStatus.ABSENT);
+            a.setIsPresent(false);
+            invoiceRepository.findByStudentIdAndTeacherIdAndMonthAndYear(
                     a.getStudent().getId(),
+                    session.getGroup().getTeacher().getId(),
                     session.getDate().getMonthValue(),
                     session.getDate().getYear()
             ).ifPresent(invoice -> {

@@ -7,7 +7,13 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "audit_logs")
+@Table(
+    name = "audit_logs",
+    indexes = {
+        @Index(name = "idx_audit_entity_time", columnList = "entity_type, entity_id, performed_at"),
+        @Index(name = "idx_audit_actor_time", columnList = "performed_by, performed_at")
+    }
+)
 @Getter
 @Setter
 public class AuditLog {

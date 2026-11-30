@@ -19,6 +19,8 @@ public record GroupRequest(
 
         LocalDate endDate,
 
-        GroupStatus status
+        GroupStatus status,
+
+        String note
 ) {
 }

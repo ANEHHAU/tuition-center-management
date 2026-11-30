@@ -21,13 +21,5 @@ public class MigrationRunner implements CommandLineRunner {
         } catch (Exception e) {
             log.info("Column course_name already dropped or does not exist");
         }
-        
-        try {
-            jdbcTemplate.execute("ALTER TABLE users DROP COLUMN created_by_id");
-            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN created_by_id BIGINT");
-            log.info("Reset created_by_id column in users");
-        } catch (Exception e) {
-            log.info("Failed to reset created_by_id column");
-        }
     }
 }

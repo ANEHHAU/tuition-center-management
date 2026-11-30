@@ -47,33 +47,14 @@ public class AdminUserService {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
         }
 
-        // Lấy tất cả theo spec, sau đó áp dụng SortUtils nếu sort theo "name"
-        if ("name".equalsIgnoreCase(req.getSortBy())) {
-            List<User> users = userRepository.findAll(spec);
-            List<User> sortedUsers = SortUtils.sortListByLastName(users, User::getFullName, "asc".equalsIgnoreCase(req.getSortDir()));
-            
-            int start = req.getPage() * req.getSize();
-            int end = Math.min(start + req.getSize(), sortedUsers.size());
-            List<User> pageContent = start <= end && start < sortedUsers.size() ? sortedUsers.subList(start, end) : List.of();
-            
-            return PageResponse.of(
-                    pageContent.stream().map(UserResponse::fromEntity).toList(),
-                    req.getPage(),
-                    req.getSize(),
-                    sortedUsers.size(),
-                    (int) Math.ceil((double) sortedUsers.size() / req.getSize()),
-                    req.getPage() == 0,
-                    end >= sortedUsers.size()
-            );
-        } else {
-            // Sắp xếp qua DB (VD: createdAt, email, username...)
-            Sort.Direction dir = "asc".equalsIgnoreCase(req.getSortDir()) ? Sort.Direction.ASC : Sort.Direction.DESC;
-            String sortBy = req.getSortBy() != null && !req.getSortBy().isEmpty() ? req.getSortBy() : "id";
-            Pageable pageable = PageRequest.of(req.getPage(), req.getSize(), Sort.by(dir, sortBy));
-            
-            Page<User> page = userRepository.findAll(spec, pageable);
-            return PageResponse.of(page.map(UserResponse::fromEntity));
-        }
+        // Sắp xếp và phân trang trực tiếp trên DB để đảm bảo hiệu năng với 10k - 5M users
+        Sort.Direction dir = "asc".equalsIgnoreCase(req.getSortDir()) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        String rawSortBy = req.getSortBy() != null && !req.getSortBy().isEmpty() ? req.getSortBy() : "id";
+        String sortBy = "name".equalsIgnoreCase(rawSortBy) ? "fullName" : rawSortBy;
+        Pageable pageable = PageRequest.of(req.getPage(), req.getSize(), Sort.by(dir, sortBy));
+
+        Page<User> page = userRepository.findAll(spec, pageable);
+        return PageResponse.of(page.map(UserResponse::fromEntity));
     }
 
     public UserResponse getUserById(Long id) {
@@ -110,11 +91,15 @@ public class AdminUserService {
         return UserResponse.fromEntity(userRepository.save(user));
     }
     
-    // Phương thức có thêm tham số Role (có thể dùng UpdateUserRequest mới chứa role)
+    // Phương thức có thêm tham số Role (khóa cứng không cho đổi sang/từ ADMIN)
     @Transactional
     @Auditable(action = "UPDATE_ROLE", entityType = "USER")
     public UserResponse updateRole(Long id, Role role) {
-        User user = userRepository.findById(id).orElseThrow();
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("Không tìm thấy người dùng"));
+        if (user.getRole() == Role.ADMIN || role == Role.ADMIN) {
+            throw new BusinessException("Hệ thống chỉ có duy nhất 1 tài khoản ADMIN, không thể thay đổi quyền ADMIN");
+        }
         user.setRole(role);
         return UserResponse.fromEntity(userRepository.save(user));
     }
@@ -128,13 +113,9 @@ public class AdminUserService {
         if (user.getUsername().equals(currentUsername)) {
             throw new BusinessException("Bạn không thể tự xóa chính mình");
         }
-        
+
         if (user.getRole() == Role.ADMIN) {
-            long adminCount = userRepository.findByRole(Role.ADMIN).stream()
-                    .filter(u -> u.getStatus() == UserStatus.ACTIVE).count();
-            if (adminCount <= 1) {
-                throw new BusinessException("Không thể xóa Admin cuối cùng của hệ thống");
-            }
+            throw new BusinessException("Tài khoản ADMIN duy nhất là vĩnh viễn ACTIVE, không thể xóa");
         }
 
         user.setStatus(UserStatus.INACTIVE);
@@ -152,11 +133,7 @@ public class AdminUserService {
         }
 
         if (user.getRole() == Role.ADMIN && status == UserStatus.INACTIVE) {
-            long adminCount = userRepository.findByRole(Role.ADMIN).stream()
-                    .filter(u -> u.getStatus() == UserStatus.ACTIVE).count();
-            if (adminCount <= 1) {
-                throw new BusinessException("Không thể khóa Admin cuối cùng của hệ thống");
-            }
+            throw new BusinessException("Tài khoản ADMIN duy nhất là vĩnh viễn ACTIVE, không thể khóa");
         }
 
         user.setStatus(status);
@@ -166,9 +143,86 @@ public class AdminUserService {
     @Transactional
     @Auditable(action = "RESET_PASSWORD", entityType = "USER")
     public void resetPassword(Long id, String newPassword) {
+        if (newPassword == null || newPassword.length() < 6) {
+            throw new BusinessException("Mật khẩu mới phải chứa ít nhất 6 ký tự");
+        }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy người dùng"));
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+    }
+
+    @Transactional
+    @Auditable(action = "BULK_IMPORT", entityType = "USER")
+    public com.tuition.dto.BulkImportStudentsResponse bulkImportStudents(com.tuition.dto.BulkImportStudentsRequest req) {
+        String fallbackPassword = (req.defaultPassword() != null && !req.defaultPassword().isBlank())
+                ? req.defaultPassword()
+                : "123456";
+        java.security.SecureRandom secureRandom = new java.security.SecureRandom();
+        List<com.tuition.dto.BulkImportStudentsResponse.CreatedAccountInfo> created = new java.util.ArrayList<>();
+        List<String> errors = new java.util.ArrayList<>();
+        int rowIdx = 0;
+
+        for (com.tuition.dto.BulkImportStudentsRequest.StudentRow row : req.students()) {
+            rowIdx++;
+            try {
+                String username = (row.username() != null && !row.username().isBlank())
+                        ? row.username().trim()
+                        : generateUniqueUsername(row.fullName(), secureRandom);
+
+                if (userRepository.existsByUsername(username)) {
+                    errors.add("Dòng " + rowIdx + ": Username '" + username + "' đã tồn tại");
+                    continue;
+                }
+                if (row.email() != null && !row.email().isBlank() && userRepository.existsByEmail(row.email().trim())) {
+                    errors.add("Dòng " + rowIdx + ": Email '" + row.email() + "' đã tồn tại");
+                    continue;
+                }
+
+                String rawPassword = req.randomPassword() ? generateRandomPassword(secureRandom, 8) : fallbackPassword;
+                User student = User.builder()
+                        .username(username)
+                        .password(passwordEncoder.encode(rawPassword))
+                        .fullName(row.fullName().trim())
+                        .email(row.email() != null && !row.email().isBlank() ? row.email().trim() : null)
+                        .phone(row.phone() != null && !row.phone().isBlank() ? row.phone().trim() : null)
+                        .address(row.address())
+                        .note(row.note())
+                        .role(Role.STUDENT)
+                        .status(UserStatus.ACTIVE)
+                        .build();
+
+                User saved = userRepository.save(student);
+                created.add(new com.tuition.dto.BulkImportStudentsResponse.CreatedAccountInfo(
+                        saved.getId(), username, saved.getFullName(), rawPassword, saved.getEmail(), saved.getPhone()
+                ));
+            } catch (Exception e) {
+                errors.add("Dòng " + rowIdx + ": " + e.getMessage());
+            }
+        }
+        return new com.tuition.dto.BulkImportStudentsResponse(req.students().size(), created.size(), errors.size(), created, errors);
+    }
+
+    private String generateUniqueUsername(String fullName, java.security.SecureRandom random) {
+        String normalized = java.text.Normalizer.normalize(fullName == null ? "hs" : fullName, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replaceAll("[^a-zA-Z0-9]", "")
+                .toLowerCase();
+        if (normalized.isEmpty()) normalized = "hs";
+        if (normalized.length() > 12) normalized = normalized.substring(0, 12);
+        String candidate = normalized + (1000 + random.nextInt(9000));
+        while (userRepository.existsByUsername(candidate)) {
+            candidate = normalized + (1000 + random.nextInt(9000));
+        }
+        return candidate;
+    }
+
+    private String generateRandomPassword(java.security.SecureRandom random, int length) {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        StringBuilder sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++) {
+            sb.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        return sb.toString();
     }
 }

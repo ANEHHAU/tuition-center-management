@@ -39,8 +39,22 @@ public class AdminInvoiceController {
     }
 
     @PostMapping("/{id}/finalize")
-    public InvoiceResponse finalizeInvoice(@PathVariable Long id) {
-        return invoiceService.finalize(id);
+    public InvoiceResponse finalizeInvoice(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        return invoiceService.finalize(id, getCurrentUser(userDetails));
+    }
+
+    @PostMapping("/payments/{paymentId}/confirm")
+    public PaymentResponse confirmPayment(@PathVariable Long paymentId, @AuthenticationPrincipal UserDetails userDetails) {
+        return paymentService.confirmPayment(paymentId, getCurrentUser(userDetails));
+    }
+
+    @PostMapping("/payments/{paymentId}/reject")
+    public PaymentResponse rejectPayment(
+            @PathVariable Long paymentId,
+            @RequestBody(required = false) java.util.Map<String, String> body,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        String reason = body != null ? body.get("reason") : null;
+        return paymentService.rejectPayment(paymentId, reason, getCurrentUser(userDetails));
     }
 
     @PostMapping("/{id}/regenerate")

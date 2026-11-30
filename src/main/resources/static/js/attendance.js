@@ -23,13 +23,10 @@ const AttendanceManager = {
                 <td class="px-4 py-2 text-sm">
                     <div class="flex flex-wrap gap-2">
                         <label class="inline-flex items-center">
-                            <input type="radio" name="status_${item.studentId}" value="PRESENT" ${item.status === 'PRESENT' ? 'checked' : ''} class="mr-1 text-green-600"> Có mặt
+                            <input type="radio" name="status_${item.studentId}" value="PRESENT" ${item.status === 'PRESENT' ? 'checked' : ''} class="mr-1 text-green-600"> Có mặt (1)
                         </label>
                         <label class="inline-flex items-center">
-                            <input type="radio" name="status_${item.studentId}" value="ABSENT" ${item.status === 'ABSENT' ? 'checked' : ''} class="mr-1 text-red-600"> Vắng
-                        </label>
-                        <label class="inline-flex items-center">
-                            <input type="radio" name="status_${item.studentId}" value="EXCUSED" ${item.status === 'EXCUSED' ? 'checked' : ''} class="mr-1 text-yellow-600"> Có phép
+                            <input type="radio" name="status_${item.studentId}" value="ABSENT" ${item.status === 'ABSENT' ? 'checked' : ''} class="mr-1 text-red-600"> Vắng (0)
                         </label>
                     </div>
                 </td>

@@ -19,7 +19,8 @@ public record GroupResponse(
         long studentCount,
         String publicToken,
         Boolean tokenEnabled,
-        LocalDateTime tokenExpiresAt
+        LocalDateTime tokenExpiresAt,
+        String note
 ) {
     public static GroupResponse fromEntity(Group group, long studentCount) {
         return new GroupResponse(
@@ -35,7 +36,8 @@ public record GroupResponse(
                 studentCount,
                 group.getPublicToken(),
                 group.getTokenEnabled(),
-                group.getTokenExpiresAt()
+                group.getTokenExpiresAt(),
+                group.getNote()
         );
     }
 }

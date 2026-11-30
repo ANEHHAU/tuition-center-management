@@ -40,10 +40,8 @@ async function loadAttendance() {
                 <td class="px-6 py-4 text-sm text-gray-500">${a.studentEmail || '-'}</td>
                 <td class="px-6 py-4">
                     <select data-id="${a.id}" class="attendance-status border border-gray-300 rounded-md py-1 px-2 text-sm">
-                        <option value="PRESENT" ${a.status === 'PRESENT' ? 'selected' : ''}>Có mặt</option>
-                        <option value="ABSENT" ${a.status === 'ABSENT' ? 'selected' : ''}>Vắng</option>
-                        <option value="EXCUSED" ${a.status === 'EXCUSED' ? 'selected' : ''}>Có phép</option>
-                        <option value="CANCELLED" ${a.status === 'CANCELLED' ? 'selected' : ''}>Hủy</option>
+                        <option value="PRESENT" ${a.status === 'PRESENT' ? 'selected' : ''}>Có mặt (1)</option>
+                        <option value="ABSENT" ${a.status === 'ABSENT' ? 'selected' : ''}>Vắng (0)</option>
                     </select>
                 </td>
                 <td class="px-6 py-4 text-sm text-gray-700">${price}</td>

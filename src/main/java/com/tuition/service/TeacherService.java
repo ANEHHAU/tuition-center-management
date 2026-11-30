@@ -33,6 +33,7 @@ public class TeacherService {
     private final AttendanceRepository attendanceRepository;
     private final InvoiceRepository invoiceRepository;
     private final PaymentRepository paymentRepository;
+    private final TeacherStudentRepository teacherStudentRepository;
     private final PasswordEncoder passwordEncoder;
 
     // ==================== STUDENT MANAGEMENT ====================
@@ -45,20 +46,25 @@ public class TeacherService {
     public PageResponse<com.tuition.dto.StudentWithGroupsResponse> searchStudentsWithGroups(User teacher, BaseSearchRequest req) {
         // Fetch all groups for this teacher
         List<Group> teacherGroups = groupRepository.findByTeacherId(teacher.getId());
-        
-        // Fetch enrollments
-        List<Enrollment> enrollments = teacherGroups.stream()
-                .flatMap(g -> enrollmentRepository.findByGroupId(g.getId()).stream())
-                .collect(java.util.stream.Collectors.toList());
+        List<Long> groupIds = teacherGroups.stream().map(Group::getId).toList();
+
+        // Batch fetch enrollments (tránh N+1 query theo từng group)
+        List<Enrollment> enrollments = groupIds.isEmpty()
+                ? List.of()
+                : enrollmentRepository.findByGroupIdInWithDetails(groupIds);
                 
-        // Fetch students created by this teacher
+        // Fetch students created by this teacher & students linked via teacher_students
         List<User> managedStudents = userRepository.findByRoleAndCreatedById(Role.STUDENT, teacher.getId());
+        List<TeacherStudent> teacherRelations = teacherStudentRepository.findByTeacherId(teacher.getId());
+        Map<Long, UserStatus> relationStatusMap = teacherRelations.stream()
+                .collect(Collectors.toMap(ts -> ts.getStudent().getId(), TeacherStudent::getStatus, (a, b) -> a));
 
         // Combine distinct students
-        List<User> students = java.util.stream.Stream.concat(
+        List<User> students = java.util.stream.Stream.of(
                 managedStudents.stream(),
+                teacherRelations.stream().map(TeacherStudent::getStudent),
                 enrollments.stream().map(Enrollment::getStudent)
-        ).distinct().collect(java.util.stream.Collectors.toList());
+        ).flatMap(s -> s).distinct().collect(java.util.stream.Collectors.toList());
 
         // Filter by keyword
         if (req.getKeyword() != null && !req.getKeyword().trim().isEmpty()) {
@@ -96,7 +102,8 @@ public class TeacherService {
                             .map(e -> e.getGroup().getName() + " - " + e.getGroup().getCourse().getName())
                             .distinct()
                             .collect(java.util.stream.Collectors.toList());
-                    return com.tuition.dto.StudentWithGroupsResponse.fromEntity(u, studentGroups);
+                    UserStatus effectiveStatus = relationStatusMap.getOrDefault(u.getId(), u.getStatus());
+                    return com.tuition.dto.StudentWithGroupsResponse.fromEntity(u, effectiveStatus, studentGroups);
                 }).toList(),
                 req.getPage(), req.getSize(), total, totalPages,
                 req.getPage() == 0, end >= total
@@ -118,12 +125,117 @@ public class TeacherService {
                 .fullName(req.fullName())
                 .email(req.email())
                 .phone(req.phone())
+                .address(req.address())
+                .note(req.note())
+                .avatarUrl(req.avatarUrl())
                 .role(Role.STUDENT)
                 .status(UserStatus.ACTIVE)
                 .createdById(teacher.getId())
                 .build();
 
-        return UserResponse.fromEntity(userRepository.save(student));
+        User savedStudent = userRepository.save(student);
+        ensureTeacherStudentRelation(teacher, savedStudent, UserStatus.ACTIVE);
+        return UserResponse.fromEntity(savedStudent);
+    }
+
+    /**
+     * Import nhanh danh sách học sinh từ Excel/Sheet (có mật khẩu mặc định hoặc tự sinh random)
+     */
+    @Transactional
+    public BulkImportStudentsResponse bulkImportStudents(User teacher, BulkImportStudentsRequest req) {
+        Group targetGroup = null;
+        if (req.groupId() != null) {
+            targetGroup = groupRepository.findById(req.groupId())
+                    .orElseThrow(() -> new BusinessException("Không tìm thấy nhóm"));
+            if (!targetGroup.getTeacher().getId().equals(teacher.getId())) {
+                throw new BusinessException("Bạn không có quyền thêm học sinh vào nhóm này");
+            }
+        }
+
+        String fallbackPassword = (req.defaultPassword() != null && !req.defaultPassword().isBlank())
+                ? req.defaultPassword()
+                : "123456";
+        java.security.SecureRandom secureRandom = new java.security.SecureRandom();
+
+        List<BulkImportStudentsResponse.CreatedAccountInfo> created = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        int rowIdx = 0;
+
+        for (BulkImportStudentsRequest.StudentRow row : req.students()) {
+            rowIdx++;
+            try {
+                String username = (row.username() != null && !row.username().isBlank())
+                        ? row.username().trim()
+                        : generateUniqueUsername(row.fullName(), secureRandom);
+
+                if (userRepository.existsByUsername(username)) {
+                    errors.add("Dòng " + rowIdx + " (" + row.fullName() + "): Username '" + username + "' đã tồn tại");
+                    continue;
+                }
+                if (row.email() != null && !row.email().isBlank() && userRepository.existsByEmail(row.email().trim())) {
+                    errors.add("Dòng " + rowIdx + " (" + row.fullName() + "): Email '" + row.email() + "' đã tồn tại");
+                    continue;
+                }
+
+                String rawPassword = req.randomPassword() ? generateRandomPassword(secureRandom, 8) : fallbackPassword;
+
+                User student = User.builder()
+                        .username(username)
+                        .password(passwordEncoder.encode(rawPassword))
+                        .fullName(row.fullName().trim())
+                        .email(row.email() != null && !row.email().isBlank() ? row.email().trim() : null)
+                        .phone(row.phone() != null && !row.phone().isBlank() ? row.phone().trim() : null)
+                        .address(row.address())
+                        .note(row.note())
+                        .role(Role.STUDENT)
+                        .status(UserStatus.ACTIVE)
+                        .createdById(teacher.getId())
+                        .build();
+
+                User saved = userRepository.save(student);
+                ensureTeacherStudentRelation(teacher, saved, UserStatus.ACTIVE);
+
+                if (targetGroup != null) {
+                    enrollmentRepository.save(Enrollment.builder()
+                            .student(saved)
+                            .group(targetGroup)
+                            .joinDate(LocalDate.now())
+                            .status(EnrollmentStatus.ACTIVE)
+                            .build());
+                }
+
+                created.add(new BulkImportStudentsResponse.CreatedAccountInfo(
+                        saved.getId(), username, saved.getFullName(), rawPassword, saved.getEmail(), saved.getPhone()
+                ));
+            } catch (Exception e) {
+                errors.add("Dòng " + rowIdx + " (" + row.fullName() + "): " + e.getMessage());
+            }
+        }
+
+        return new BulkImportStudentsResponse(req.students().size(), created.size(), errors.size(), created, errors);
+    }
+
+    private String generateUniqueUsername(String fullName, java.security.SecureRandom random) {
+        String normalized = java.text.Normalizer.normalize(fullName == null ? "hs" : fullName, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replaceAll("[^a-zA-Z0-9]", "")
+                .toLowerCase();
+        if (normalized.isEmpty()) normalized = "hs";
+        if (normalized.length() > 12) normalized = normalized.substring(0, 12);
+        String candidate = normalized + (1000 + random.nextInt(9000));
+        while (userRepository.existsByUsername(candidate)) {
+            candidate = normalized + (1000 + random.nextInt(9000));
+        }
+        return candidate;
+    }
+
+    private String generateRandomPassword(java.security.SecureRandom random, int length) {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        StringBuilder sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++) {
+            sb.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        return sb.toString();
     }
 
     @Transactional
@@ -147,15 +259,27 @@ public class TeacherService {
     @Transactional
     public void softDeleteStudent(User teacher, Long studentId) {
         User student = getStudentOfTeacher(teacher, studentId);
-        student.setStatus(UserStatus.INACTIVE);
-        userRepository.save(student);
+        // Chỉ khóa (INACTIVE) học sinh trong phạm vi của giáo viên này, không khóa toàn cục
+        TeacherStudent relation = ensureTeacherStudentRelation(teacher, student, UserStatus.INACTIVE);
+        relation.setStatus(UserStatus.INACTIVE);
+        teacherStudentRepository.save(relation);
     }
 
     @Transactional
     public void restoreStudent(User teacher, Long studentId) {
         User student = getStudentOfTeacher(teacher, studentId);
-        student.setStatus(UserStatus.ACTIVE);
-        userRepository.save(student);
+        TeacherStudent relation = ensureTeacherStudentRelation(teacher, student, UserStatus.ACTIVE);
+        relation.setStatus(UserStatus.ACTIVE);
+        teacherStudentRepository.save(relation);
+    }
+
+    private TeacherStudent ensureTeacherStudentRelation(User teacher, User student, UserStatus defaultStatus) {
+        return teacherStudentRepository.findByTeacherIdAndStudentId(teacher.getId(), student.getId())
+                .orElseGet(() -> teacherStudentRepository.save(TeacherStudent.builder()
+                        .teacher(teacher)
+                        .student(student)
+                        .status(defaultStatus)
+                        .build()));
     }
 
     @Transactional
@@ -197,6 +321,13 @@ public class TeacherService {
                 .orElseThrow(() -> new BusinessException("Không tìm thấy học sinh"));
         if (student.getRole() != Role.STUDENT) {
             throw new BusinessException("Người dùng không phải là học sinh");
+        }
+        if (student.getStatus() == UserStatus.INACTIVE) {
+            throw new BusinessException("Tài khoản học sinh này đang bị Admin khóa toàn hệ thống");
+        }
+        TeacherStudent relation = ensureTeacherStudentRelation(teacher, student, UserStatus.ACTIVE);
+        if (relation.getStatus() == UserStatus.INACTIVE) {
+            throw new BusinessException("Học sinh này đang bị bạn khóa (INACTIVE), hãy khôi phục trước khi thêm vào nhóm");
         }
         
         boolean alreadyEnrolled = enrollmentRepository.findByStudentIdAndGroupIdAndStatus(studentId, groupId, com.tuition.entity.EnrollmentStatus.ACTIVE).isPresent();
@@ -253,8 +384,9 @@ public class TeacherService {
         if (student.getRole() != Role.STUDENT) {
             throw new BusinessException("User này không phải học sinh");
         }
-        // Cho phép nếu teacher là người tạo (quản lý) học sinh này
-        if (teacher.getId().equals(student.getCreatedById())) {
+        // Cho phép nếu teacher là người tạo, có quan hệ trong teacher_students, hoặc học sinh đang enrolled trong nhóm của teacher
+        if (teacher.getId().equals(student.getCreatedById())
+                || teacherStudentRepository.findByTeacherIdAndStudentId(teacher.getId(), studentId).isPresent()) {
             return student;
         }
         // Hoặc nếu học sinh đang enrolled trong nhóm của teacher
@@ -646,9 +778,8 @@ public class TeacherService {
                     s.getId(), AttendanceStatus.PRESENT, from, to);
             long absent = attendanceRepository.countByStudentIdAndStatusAndSessionDateBetween(
                     s.getId(), AttendanceStatus.ABSENT, from, to);
-            long excused = attendanceRepository.countByStudentIdAndStatusAndSessionDateBetween(
-                    s.getId(), AttendanceStatus.EXCUSED, from, to);
-            long total = present + absent + excused;
+            long excused = 0;
+            long total = present + absent;
             double rate = total > 0 ? (double) present / total * 100 : 0;
 
             Map<String, Object> m = new LinkedHashMap<>();

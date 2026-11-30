@@ -24,6 +24,10 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     List<User> findByRole(Role role);
 
+    boolean existsByRole(Role role);
+
+    long countByRole(Role role);
+
     List<User> findByCreatedById(Long createdById);
 
     List<User> findByRoleAndCreatedById(Role role, Long createdById);

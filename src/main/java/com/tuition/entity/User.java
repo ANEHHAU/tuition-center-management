@@ -9,7 +9,14 @@ import java.time.LocalDateTime;
  * Entity đại diện cho người dùng (User) trong hệ thống quản lý trung tâm dạy thêm.
  */
 @Entity
-@Table(name = "users")
+@Table(
+    name = "users",
+    indexes = {
+        @Index(name = "idx_users_role_status", columnList = "role, status"),
+        @Index(name = "idx_users_phone", columnList = "phone"),
+        @Index(name = "idx_users_created_by", columnList = "created_by_id")
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

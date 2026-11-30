@@ -72,6 +72,8 @@ public class CourseService {
         Course course = getCourseOrThrow(id);
         checkOwnership(course, currentUser);
         course.setStatus(CourseStatus.INACTIVE);
+        course.setDeletedAt(java.time.LocalDateTime.now());
+        course.setDeletedBy(currentUser.getUsername());
         courseRepository.save(course);
     }
 

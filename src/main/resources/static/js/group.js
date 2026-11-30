@@ -54,7 +54,8 @@ const GroupManager = {
             name: form.name.value,
             startDate: form.startDate.value || null,
             endDate: form.endDate.value || null,
-            status: form.status.value
+            status: form.status.value,
+            note: form.note ? form.note.value : null
         };
         try {
             if (id) {
@@ -80,6 +81,7 @@ const GroupManager = {
             form.startDate.value = g.startDate || '';
             form.endDate.value = g.endDate || '';
             form.status.value = g.status || 'ACTIVE';
+            if (form.note) form.note.value = g.note || '';
         } catch (e) {
             document.getElementById('error-msg').textContent = e.message;
         }

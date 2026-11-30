@@ -29,6 +29,7 @@ public class GroupService {
     private final EnrollmentRepository enrollmentRepository;
     private final UserRepository userRepository;
     private final PublicLinkService publicLinkService;
+    private final com.tuition.repository.TeacherStudentRepository teacherStudentRepository;
 
     /**
      * Tạo group mới. Validate course thuộc về teacher hiện tại.
@@ -61,6 +62,7 @@ public class GroupService {
                 .startDate(req.startDate())
                 .endDate(req.endDate())
                 .status(req.status() != null ? req.status() : GroupStatus.ACTIVE)
+                .note(req.note())
                 .build();
 
         Group saved = groupRepository.save(group);
@@ -83,6 +85,7 @@ public class GroupService {
         group.setStartDate(req.startDate());
         group.setEndDate(req.endDate());
         if (req.status() != null) group.setStatus(req.status());
+        if (req.note() != null) group.setNote(req.note());
 
         Group saved = groupRepository.save(group);
         long studentCount = enrollmentRepository.countActiveByGroupId(id);
@@ -160,6 +163,19 @@ public class GroupService {
 
         if (student.getRole() != Role.STUDENT) {
             throw new BusinessException("User với id " + studentId + " không phải STUDENT");
+        }
+        if (student.getStatus() == UserStatus.INACTIVE) {
+            throw new BusinessException("Tài khoản học sinh này đang bị Admin khóa toàn hệ thống");
+        }
+        TeacherStudent relation = teacherStudentRepository
+                .findByTeacherIdAndStudentId(group.getTeacher().getId(), studentId)
+                .orElseGet(() -> teacherStudentRepository.save(TeacherStudent.builder()
+                        .teacher(group.getTeacher())
+                        .student(student)
+                        .status(UserStatus.ACTIVE)
+                        .build()));
+        if (relation.getStatus() == UserStatus.INACTIVE) {
+            throw new BusinessException("Học sinh này đang bị giáo viên khóa (INACTIVE), không thể thêm vào nhóm");
         }
 
         // Check trùng enrollment ACTIVE trong cùng group

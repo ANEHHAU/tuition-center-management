@@ -30,12 +30,16 @@ spring:
       resolve-lazily: true
 
 jwt:
-  secret: 9a8f7e6d5c4b3a210987654321fedcba9a8f7e6d5c4b3a210987654321fedcba
-  expiration: 86400000 # 24 giờ (ms)
+  secret: ${JWT_SECRET:9a8f7e6d5c4b3a210987654321fedcba9a8f7e6d5c4b3a210987654321fedcba}
+  expiration: ${JWT_EXPIRATION:86400000} # 24 giờ (ms)
 
 app:
   upload:
     dir: uploads
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:8080}
+  security:
+    trust-proxy: ${TRUST_PROXY:false}
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME:demo}

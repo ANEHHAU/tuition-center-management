@@ -15,7 +15,11 @@ import java.util.List;
 @Table(
     name = "invoices",
     uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"student_id", "month", "year"})
+        @UniqueConstraint(columnNames = {"student_id", "teacher_id", "month", "year"})
+    },
+    indexes = {
+        @Index(name = "idx_inv_teacher_period", columnList = "teacher_id, year, month, status"),
+        @Index(name = "idx_inv_student_period", columnList = "student_id, year, month")
     }
 )
 @Getter
@@ -29,9 +33,16 @@ public class Invoice {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    private Long version;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "student_id", nullable = false)
     private User student;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "teacher_id")
+    private User teacher;
 
     @Column(nullable = false)
     private Integer month;
@@ -76,6 +87,12 @@ public class Invoice {
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by", length = 50)
+    private String deletedBy;
 
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

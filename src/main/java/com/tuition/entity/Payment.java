@@ -33,12 +33,24 @@ public class Payment {
     @Column(nullable = false, length = 30)
     private PaymentMethod method;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private PaymentStatus status = PaymentStatus.CONFIRMED;
+
     @Column(name = "paid_at", nullable = false)
     private LocalDateTime paidAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recorded_by")
     private User recordedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "confirmed_by")
+    private User confirmedBy;
+
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
 
     @Column(columnDefinition = "TEXT")
     private String note;
@@ -51,6 +63,9 @@ public class Payment {
         this.createdAt = LocalDateTime.now();
         if (this.paidAt == null) {
             this.paidAt = LocalDateTime.now();
+        }
+        if (this.status == null) {
+            this.status = PaymentStatus.CONFIRMED;
         }
     }
 }

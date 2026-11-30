@@ -7,7 +7,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "study_groups")
+@Table(
+    name = "study_groups",
+    indexes = {
+        @Index(name = "idx_groups_teacher_status", columnList = "teacher_id, status"),
+        @Index(name = "idx_groups_course_status", columnList = "course_id, status")
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -39,6 +45,9 @@ public class Group {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private GroupStatus status;
+
+    @Column(columnDefinition = "TEXT")
+    private String note;
 
     @Column(unique = true, length = 64)
     private String publicToken;
