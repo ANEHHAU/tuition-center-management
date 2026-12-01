@@ -93,4 +93,10 @@ public class TeacherInvoiceController {
     public InvoiceResponse getInvoiceDetail(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         return invoiceService.getById(id, getCurrentUser(userDetails));
     }
+
+    @GetMapping("/{id}/payments")
+    public List<PaymentResponse> getInvoicePayments(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        invoiceService.getById(id, getCurrentUser(userDetails));
+        return paymentService.listByInvoice(id);
+    }
 }

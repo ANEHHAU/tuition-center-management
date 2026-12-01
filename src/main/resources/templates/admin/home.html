@@ -36,11 +36,14 @@
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Chart -->
+        <!-- Chart / Revenue Overview -->
         <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-            <h3 class="text-lg font-bold text-gray-800 mb-4">Doanh thu 30 ngày gần nhất</h3>
-            <div class="h-64 flex items-center justify-center bg-gray-50 rounded border border-dashed border-gray-300 text-gray-400">
-                [Biểu đồ doanh thu - Đang phát triển]
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-gray-800">Doanh thu 30 ngày & Công nợ</h3>
+                <a href="/admin/reports" class="text-sm text-blue-600 hover:underline">Xem báo cáo chi tiết</a>
+            </div>
+            <div id="revenueOverview" class="space-y-4">
+                <p class="text-sm text-gray-500">Đang tải số liệu...</p>
             </div>
         </div>
 

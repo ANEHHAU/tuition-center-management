@@ -3,10 +3,12 @@ package com.tuition.controller;
 import com.tuition.dto.InvoiceResponse;
 import com.tuition.dto.PageResponse;
 import com.tuition.dto.BaseSearchRequest;
+import com.tuition.dto.PaymentResponse;
 import com.tuition.entity.InvoiceStatus;
 import com.tuition.entity.User;
 import com.tuition.repository.UserRepository;
 import com.tuition.service.InvoiceService;
+import com.tuition.service.PaymentService;
 import com.tuition.service.StudentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageImpl;
@@ -29,6 +31,7 @@ import java.util.stream.Collectors;
 public class StudentInvoiceController {
 
     private final InvoiceService invoiceService;
+    private final PaymentService paymentService;
     private final StudentService studentService;
     private final UserRepository userRepository;
 
@@ -56,16 +59,24 @@ public class StudentInvoiceController {
             all = all.stream().filter(i -> i.status() == status).toList();
         }
         
-        int start = request.getPage() * request.getSize();
-        int end = Math.min((start + request.getSize()), all.size());
+        int page = request.getSafePage();
+        int size = request.getSafeSize();
+        int start = page * size;
+        int end = Math.min((start + size), all.size());
         List<InvoiceResponse> pageContent = start <= end && start < all.size() ? all.subList(start, end) : Collections.emptyList();
         
-        return PageResponse.of(new PageImpl<>(pageContent, PageRequest.of(request.getPage(), request.getSize()), all.size()));
+        return PageResponse.of(new PageImpl<>(pageContent, PageRequest.of(page, size), all.size()));
     }
 
     @GetMapping("/{id}")
     public InvoiceResponse getInvoiceDetail(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         return invoiceService.getById(id, getCurrentUser(userDetails));
+    }
+
+    @GetMapping("/{id}/payments")
+    public List<PaymentResponse> getInvoicePayments(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        invoiceService.getById(id, getCurrentUser(userDetails));
+        return paymentService.listByInvoice(id);
     }
 
     @GetMapping("/current-debt")

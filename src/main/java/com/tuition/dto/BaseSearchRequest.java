@@ -23,4 +23,12 @@ public class BaseSearchRequest {
     
     @Builder.Default
     private String sortDir = "asc";   // "asc" | "desc"
+
+    public int getSafePage() {
+        return Math.max(0, page);
+    }
+
+    public int getSafeSize() {
+        return Math.min(100, Math.max(1, size));
+    }
 }

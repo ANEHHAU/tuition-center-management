@@ -57,6 +57,17 @@ public class PageController {
     @GetMapping("/student/invoice-detail")
     public String studentInvoiceDetail() { return "student/invoice-detail"; }
 
+    // Trang lỗi thân thiện
+    @GetMapping("/error/403")
+    public String error403() {
+        return "error/403";
+    }
+
+    @GetMapping("/error/404")
+    public String error404() {
+        return "error/404";
+    }
+
     // Điều hướng trang chủ mặc định về trang đăng nhập
     @GetMapping("/")
     public String index() {

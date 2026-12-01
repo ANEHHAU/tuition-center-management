@@ -1,5 +1,7 @@
 package com.tuition.controller;
 
+import com.tuition.dto.EnrollmentRequest;
+import com.tuition.dto.EnrollmentResponse;
 import com.tuition.dto.GroupRequest;
 import com.tuition.dto.GroupResponse;
 import com.tuition.entity.User;
@@ -8,14 +10,17 @@ import com.tuition.service.GroupService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/groups")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminGroupController {
 
@@ -29,11 +34,26 @@ public class AdminGroupController {
     @GetMapping
     public List<GroupResponse> getAllGroups(
             @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status,
             @AuthenticationPrincipal UserDetails userDetails) {
-        if (courseId != null) {
-            return groupService.listByCourse(courseId, getCurrentUser(userDetails));
+        List<GroupResponse> list = (courseId != null)
+                ? groupService.listByCourse(courseId, getCurrentUser(userDetails))
+                : groupService.listByCurrentTeacher(getCurrentUser(userDetails));
+        if (keyword != null && !keyword.isBlank()) {
+            String kw = keyword.toLowerCase().trim();
+            list = list.stream()
+                    .filter(g -> (g.name() != null && g.name().toLowerCase().contains(kw))
+                            || (g.courseName() != null && g.courseName().toLowerCase().contains(kw))
+                            || (g.teacherName() != null && g.teacherName().toLowerCase().contains(kw)))
+                    .toList();
         }
-        return groupService.listByCurrentTeacher(getCurrentUser(userDetails));
+        if (status != null && !status.isBlank()) {
+            list = list.stream()
+                    .filter(g -> g.status() != null && g.status().name().equalsIgnoreCase(status.trim()))
+                    .toList();
+        }
+        return list;
     }
 
     @GetMapping("/{id}")
@@ -56,6 +76,23 @@ public class AdminGroupController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteGroup(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         groupService.delete(id, getCurrentUser(userDetails));
+    }
+
+    // ========= Quản lý học sinh trong nhóm =========
+
+    @GetMapping("/{groupId}/students")
+    public List<EnrollmentResponse> getStudentsInGroup(@PathVariable Long groupId, @AuthenticationPrincipal UserDetails userDetails) {
+        return groupService.getStudentsInGroup(groupId, getCurrentUser(userDetails));
+    }
+
+    @PostMapping("/{groupId}/students")
+    public EnrollmentResponse addStudent(@PathVariable Long groupId, @RequestBody @Valid EnrollmentRequest req, @AuthenticationPrincipal UserDetails userDetails) {
+        return groupService.addStudent(groupId, req.studentId(), req.joinDate(), getCurrentUser(userDetails));
+    }
+
+    @DeleteMapping("/{groupId}/students/{studentId}")
+    public EnrollmentResponse removeStudent(@PathVariable Long groupId, @PathVariable Long studentId, @RequestParam(required = false) LocalDate leaveDate, @AuthenticationPrincipal UserDetails userDetails) {
+        return groupService.removeStudent(groupId, studentId, leaveDate, getCurrentUser(userDetails));
     }
 
     // ========= Public Link (giống teacher) =========

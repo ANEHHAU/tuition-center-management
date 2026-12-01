@@ -19,6 +19,8 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
 
     boolean existsByGroupIdAndDateAndStartTime(Long groupId, LocalDate date, LocalTime startTime);
 
+    boolean existsByGroupIdAndDateAndStartTimeAndIdNot(Long groupId, LocalDate date, LocalTime startTime, Long id);
+
     /**
      * Tìm sessions của group trong khoảng thời gian
      */

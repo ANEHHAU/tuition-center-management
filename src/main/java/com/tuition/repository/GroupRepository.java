@@ -23,6 +23,10 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 
     boolean existsByNameAndCourseId(String name, Long courseId);
 
+    boolean existsByNameAndCourseIdAndStatusNot(String name, Long courseId, GroupStatus status);
+
+    boolean existsByNameAndCourseIdAndStatusNotAndIdNot(String name, Long courseId, GroupStatus status, Long id);
+
     long countByCourseId(Long courseId);
 
     @Query("SELECT g.course.id, COUNT(g) FROM Group g WHERE g.course.id IN :courseIds GROUP BY g.course.id")

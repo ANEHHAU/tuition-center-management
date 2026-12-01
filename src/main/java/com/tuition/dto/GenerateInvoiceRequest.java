@@ -14,6 +14,7 @@ public record GenerateInvoiceRequest(
 
         @NotNull(message = "Năm không được để trống")
         @Min(value = 2000, message = "Năm không hợp lệ")
+        @Max(value = 2100, message = "Năm không hợp lệ")
         Integer year,
 
         Long teacherId,

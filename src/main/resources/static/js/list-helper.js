@@ -11,13 +11,15 @@ const ListHelper = {
         additionalParams: {}
     },
     apiUrl: "",
+    tbodyId: "tableBody",
     onRender: null, // Function(data)
 
-    init(apiUrl, onRenderFn, defaultSortBy = "id", defaultSortDir = "desc") {
+    init(apiUrl, onRenderFn, defaultSortBy = "id", defaultSortDir = "desc", tbodyId = "tableBody") {
         this.apiUrl = apiUrl;
         this.onRender = onRenderFn;
         this.state.sortBy = defaultSortBy;
         this.state.sortDir = defaultSortDir;
+        this.tbodyId = tbodyId || "tableBody";
         
         // Khôi phục trạng thái từ URL
         this.restoreStateFromUrl();
@@ -200,7 +202,7 @@ const ListHelper = {
     },
     
     showLoading() {
-        const tbody = document.getElementById("tableBody");
+        const tbody = document.getElementById(this.tbodyId || "tableBody");
         if (tbody) {
             const cols = tbody.closest("table").querySelectorAll("th").length;
             tbody.innerHTML = `<tr><td colspan="${cols}" class="text-center py-8 text-gray-500">Đang tải dữ liệu...</td></tr>`;
@@ -208,7 +210,7 @@ const ListHelper = {
     },
     
     showError() {
-        const tbody = document.getElementById("tableBody");
+        const tbody = document.getElementById(this.tbodyId || "tableBody");
         if (tbody) {
             const cols = tbody.closest("table").querySelectorAll("th").length;
             tbody.innerHTML = `<tr><td colspan="${cols}" class="text-center py-8 text-red-500">Lỗi tải dữ liệu. Vui lòng thử lại.</td></tr>`;

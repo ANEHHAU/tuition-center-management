@@ -3,8 +3,10 @@
  */
 const SessionManager = {
     apiBase: '',
+    role: 'TEACHER',
 
     init(role) {
+        this.role = role;
         this.apiBase = role === 'ADMIN' ? '/api/admin/sessions' : '/api/teacher/sessions';
     },
 
@@ -40,14 +42,21 @@ const SessionManager = {
 
     async submitForm(e) {
         e.preventDefault();
+        const err = document.getElementById('error-msg');
+        if (err) err.textContent = '';
         const form = e.target;
         const id = form.dataset.id;
+        if (!form.startTime.value || !form.endTime.value || form.endTime.value <= form.startTime.value) {
+            if (err) err.textContent = 'Giờ kết thúc phải sau giờ bắt đầu';
+            return;
+        }
         const body = {
-            groupId: parseInt(form.groupId.value),
+            groupId: parseInt(form.groupId.value, 10),
             date: form.date.value,
             startTime: form.startTime.value,
             endTime: form.endTime.value,
             room: form.room.value,
+            status: form.status ? form.status.value : undefined,
             note: form.note.value
         };
         try {
@@ -57,9 +66,9 @@ const SessionManager = {
                 await apiFetch(this.apiBase, { method: 'POST', body: JSON.stringify(body) });
             }
             alert('Lưu thành công!');
-            window.history.back();
+            window.location.href = this.role === 'ADMIN' ? '/admin/sessions' : '/teacher/sessions';
         } catch (e) {
-            document.getElementById('error-msg').textContent = e.message;
+            if (err) err.textContent = e.message;
         }
     },
 

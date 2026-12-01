@@ -116,7 +116,9 @@ public class ArchiveService {
 
     @Transactional(readOnly = true)
     public PageResponse<FinancialArchive> searchArchives(String entityType, Integer fiscalYear, Integer fiscalMonth, int page, int size) {
-        Page<FinancialArchive> result = archiveRepository.search(entityType, fiscalYear, fiscalMonth, PageRequest.of(page, size));
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        Page<FinancialArchive> result = archiveRepository.search(entityType, fiscalYear, fiscalMonth, PageRequest.of(safePage, safeSize));
         return PageResponse.of(result);
     }
 }

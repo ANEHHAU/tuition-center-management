@@ -17,6 +17,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/courses")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminCourseController {
 
@@ -28,8 +29,24 @@ public class AdminCourseController {
     }
 
     @GetMapping
-    public List<CourseResponse> getAllCourses(@AuthenticationPrincipal UserDetails userDetails) {
-        return courseService.listByCurrentUser(getCurrentUser(userDetails));
+    public List<CourseResponse> getAllCourses(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        List<CourseResponse> list = courseService.listByCurrentUser(getCurrentUser(userDetails));
+        if (keyword != null && !keyword.isBlank()) {
+            String kw = keyword.toLowerCase().trim();
+            list = list.stream()
+                    .filter(c -> (c.name() != null && c.name().toLowerCase().contains(kw))
+                            || (c.teacherName() != null && c.teacherName().toLowerCase().contains(kw)))
+                    .toList();
+        }
+        if (status != null && !status.isBlank()) {
+            list = list.stream()
+                    .filter(c -> c.status() != null && c.status().name().equalsIgnoreCase(status.trim()))
+                    .toList();
+        }
+        return list;
     }
 
     @GetMapping("/{id}")

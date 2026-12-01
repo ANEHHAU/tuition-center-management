@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +22,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/admin/sessions")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminSessionController {
 
@@ -34,17 +36,34 @@ public class AdminSessionController {
     @GetMapping
     public List<SessionResponse> getSessions(
             @RequestParam(required = false) Long groupId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @AuthenticationPrincipal UserDetails userDetails) {
         User currentUser = getCurrentUser(userDetails);
+        List<SessionResponse> list;
         if (groupId == null) {
-            return sessionService.listAll(currentUser, from, to);
+            list = sessionService.listAll(currentUser, from, to);
+        } else if (from != null && to != null) {
+            list = sessionService.listByRange(groupId, from, to, currentUser);
+        } else {
+            list = sessionService.listByGroup(groupId, currentUser);
         }
-        if (from != null && to != null) {
-            return sessionService.listByRange(groupId, from, to, currentUser);
+        if (status != null && !status.isBlank()) {
+            list = list.stream()
+                    .filter(s -> s.status() != null && s.status().name().equalsIgnoreCase(status.trim()))
+                    .toList();
         }
-        return sessionService.listByGroup(groupId, currentUser);
+        if (keyword != null && !keyword.isBlank()) {
+            String kw = keyword.toLowerCase().trim();
+            list = list.stream()
+                    .filter(s -> (s.groupName() != null && s.groupName().toLowerCase().contains(kw))
+                            || (s.courseName() != null && s.courseName().toLowerCase().contains(kw))
+                            || (s.room() != null && s.room().toLowerCase().contains(kw)))
+                    .toList();
+        }
+        return list;
     }
 
     @GetMapping("/{id}")

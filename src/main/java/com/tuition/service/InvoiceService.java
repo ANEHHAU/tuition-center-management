@@ -203,6 +203,23 @@ public class InvoiceService {
         return responses;
     }
 
+    /**
+     * Tạo hóa đơn cho tất cả giáo viên (hoặc 1 giáo viên chỉ định) trong tháng/năm
+     */
+    @Transactional
+    @Auditable(action = "GENERATE_ALL", entityType = "INVOICE")
+    public List<InvoiceResponse> generateForAdmin(Long teacherId, Integer month, Integer year, User currentUser) {
+        if (teacherId != null) {
+            return generateForTeacher(teacherId, month, year, currentUser);
+        }
+        List<User> teachers = userRepository.findByRole(Role.TEACHER);
+        List<InvoiceResponse> all = new ArrayList<>();
+        for (User teacher : teachers) {
+            all.addAll(generateForTeacher(teacher.getId(), month, year, currentUser));
+        }
+        return all;
+    }
+
     private void checkInvoiceOwnership(Invoice invoice, User currentUser) {
         if (currentUser.getRole() == Role.TEACHER) {
             Long ownerTeacherId = invoice.getTeacher() != null

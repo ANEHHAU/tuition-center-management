@@ -10,7 +10,7 @@ spring:
     import: optional:classpath:application-secret.yml
 
   datasource:
-    url: jdbc:mysql://localhost:3306/TuitionCenterManagementApplicationDatabase?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    url: jdbc:mysql://localhost:3306/TuitionCenterManagementApplicationDatabase?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&allowLoadLocalInfile=false&autoDeserialize=false&serverTimezone=UTC
     username: root
     password: ${DB_PASSWORD:123456}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -40,6 +40,9 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:8080}
   security:
     trust-proxy: ${TRUST_PROXY:false}
+    rate-limit:
+      login-per-minute: ${RATE_LIMIT_LOGIN:10}
+      register-per-minute: ${RATE_LIMIT_REGISTER:5}
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME:demo}

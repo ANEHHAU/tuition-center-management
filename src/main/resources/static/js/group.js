@@ -3,10 +3,14 @@
  */
 const GroupManager = {
     apiBase: '',
+    role: 'TEACHER',
 
     init(role) {
+        this.role = role;
         this.apiBase = role === 'ADMIN' ? '/api/admin/groups' : '/api/teacher/groups';
-        this.loadGroups();
+        if (document.getElementById('groups-tbody')) {
+            this.loadGroups();
+        }
     },
 
     async loadGroups() {
@@ -14,24 +18,26 @@ const GroupManager = {
             const groups = await apiFetch(this.apiBase);
             this.renderTable(groups);
         } catch (e) {
-            document.getElementById('error-msg').textContent = e.message;
+            const err = document.getElementById('error-msg');
+            if (err) err.textContent = e.message;
         }
     },
 
     renderTable(groups) {
         const tbody = document.getElementById('groups-tbody');
         if (!tbody) return;
+        const esc = window.escapeHtml || (s => String(s ?? ''));
         tbody.innerHTML = groups.map(g => `
             <tr class="border-b hover:bg-gray-50">
-                <td class="px-4 py-3 text-sm">${g.id}</td>
-                <td class="px-4 py-3 text-sm font-medium">${g.name}</td>
-                <td class="px-4 py-3 text-sm">${g.courseName || ''}</td>
-                <td class="px-4 py-3 text-sm">${g.status || 'ACTIVE'}</td>
-                <td class="px-4 py-3 text-sm">${g.studentCount || 0}</td>
+                <td class="px-4 py-3 text-sm">${Number(g.id)}</td>
+                <td class="px-4 py-3 text-sm font-medium">${esc(g.name)}</td>
+                <td class="px-4 py-3 text-sm">${esc(g.courseName || '')}</td>
+                <td class="px-4 py-3 text-sm">${esc(g.status || 'ACTIVE')}</td>
+                <td class="px-4 py-3 text-sm">${Number(g.studentCount || 0)}</td>
                 <td class="px-4 py-3 text-sm space-x-2">
-                    <a href="group-detail?id=${g.id}" class="text-blue-600 hover:underline">Chi tiết</a>
-                    <a href="group-form?id=${g.id}" class="text-yellow-600 hover:underline">Sửa</a>
-                    <button onclick="GroupManager.deleteGroup(${g.id})" class="text-red-600 hover:underline">Xóa</button>
+                    <a href="group-detail?id=${Number(g.id)}" class="text-blue-600 hover:underline">Chi tiết</a>
+                    <a href="group-form?id=${Number(g.id)}" class="text-yellow-600 hover:underline">Sửa</a>
+                    <button onclick="GroupManager.deleteGroup(${Number(g.id)})" class="text-red-600 hover:underline">Xóa</button>
                 </td>
             </tr>
         `).join('');
@@ -47,13 +53,25 @@ const GroupManager = {
 
     async submitForm(e) {
         e.preventDefault();
+        const err = document.getElementById('error-msg');
+        if (err) err.textContent = '';
         const form = e.target;
         const id = form.dataset.id;
+        const startDate = form.startDate.value || null;
+        const endDate = form.endDate.value || null;
+        if (!form.name.value.trim()) {
+            if (err) err.textContent = 'Tên nhóm không được để trống';
+            return;
+        }
+        if (startDate && endDate && endDate < startDate) {
+            if (err) err.textContent = 'Ngày kết thúc không được trước ngày bắt đầu';
+            return;
+        }
         const body = {
-            courseId: parseInt(form.courseId.value),
-            name: form.name.value,
-            startDate: form.startDate.value || null,
-            endDate: form.endDate.value || null,
+            courseId: parseInt(form.courseId.value, 10),
+            name: form.name.value.trim(),
+            startDate,
+            endDate,
             status: form.status.value,
             note: form.note ? form.note.value : null
         };
@@ -64,9 +82,9 @@ const GroupManager = {
                 await apiFetch(this.apiBase, { method: 'POST', body: JSON.stringify(body) });
             }
             alert('Lưu thành công!');
-            window.history.back();
+            window.location.href = this.role === 'ADMIN' ? '/admin/groups' : '/teacher/groups';
         } catch (e) {
-            document.getElementById('error-msg').textContent = e.message;
+            if (err) err.textContent = e.message;
         }
     },
 

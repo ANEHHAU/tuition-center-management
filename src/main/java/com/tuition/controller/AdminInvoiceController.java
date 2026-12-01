@@ -9,6 +9,7 @@ import com.tuition.service.ReportService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -18,6 +19,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/invoices")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminInvoiceController {
 
@@ -34,8 +36,39 @@ public class AdminInvoiceController {
     public List<InvoiceResponse> getInvoices(
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) Integer year,
-            @RequestParam(required = false) String status) {
-        return invoiceService.listAll(month, year, status);
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long studentId,
+            @RequestParam(required = false) String keyword) {
+        List<InvoiceResponse> list = invoiceService.listAll(month, year, status);
+        if (studentId != null) {
+            list = list.stream().filter(i -> studentId.equals(i.studentId())).toList();
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            String kw = keyword.toLowerCase().trim();
+            list = list.stream()
+                    .filter(i -> (i.studentName() != null && i.studentName().toLowerCase().contains(kw))
+                            || (i.teacherName() != null && i.teacherName().toLowerCase().contains(kw)))
+                    .toList();
+        }
+        return list;
+    }
+
+    @GetMapping("/{id}")
+    public InvoiceResponse getInvoiceDetail(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        return invoiceService.getById(id, getCurrentUser(userDetails));
+    }
+
+    @GetMapping("/{id}/payments")
+    public List<PaymentResponse> getInvoicePayments(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        invoiceService.getById(id, getCurrentUser(userDetails));
+        return paymentService.listByInvoice(id);
+    }
+
+    @PostMapping("/generate")
+    public List<InvoiceResponse> generateInvoices(
+            @RequestBody @Valid GenerateInvoiceRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return invoiceService.generateForAdmin(req.teacherId(), req.month(), req.year(), getCurrentUser(userDetails));
     }
 
     @PostMapping("/{id}/finalize")

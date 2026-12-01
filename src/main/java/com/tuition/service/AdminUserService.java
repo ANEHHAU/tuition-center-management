@@ -51,7 +51,7 @@ public class AdminUserService {
         Sort.Direction dir = "asc".equalsIgnoreCase(req.getSortDir()) ? Sort.Direction.ASC : Sort.Direction.DESC;
         String rawSortBy = req.getSortBy() != null && !req.getSortBy().isEmpty() ? req.getSortBy() : "id";
         String sortBy = "name".equalsIgnoreCase(rawSortBy) ? "fullName" : rawSortBy;
-        Pageable pageable = PageRequest.of(req.getPage(), req.getSize(), Sort.by(dir, sortBy));
+        Pageable pageable = PageRequest.of(req.getSafePage(), req.getSafeSize(), Sort.by(dir, sortBy));
 
         Page<User> page = userRepository.findAll(spec, pageable);
         return PageResponse.of(page.map(UserResponse::fromEntity));

@@ -30,12 +30,12 @@ public class CourseService {
     public CourseResponse create(CourseRequest req, User currentUser) {
         User teacher = resolveTeacher(req.teacherId(), currentUser);
 
-        if (courseRepository.existsByNameAndTeacherId(req.name(), teacher.getId())) {
+        if (courseRepository.existsByNameAndTeacherIdAndDeletedAtIsNull(req.name().trim(), teacher.getId())) {
             throw new BusinessException("Giáo viên đã có khóa học trùng tên: " + req.name());
         }
 
         Course course = Course.builder()
-                .name(req.name())
+                .name(req.name().trim())
                 .pricePerSession(req.pricePerSession())
                 .description(req.description())
                 .teacher(teacher)
@@ -54,12 +54,23 @@ public class CourseService {
         Course course = getCourseOrThrow(id);
         checkOwnership(course, currentUser);
 
-        course.setName(req.name());
+        String trimmedName = req.name().trim();
+        if (courseRepository.existsByNameAndTeacherIdAndDeletedAtIsNullAndIdNot(trimmedName, course.getTeacher().getId(), id)) {
+            throw new BusinessException("Giáo viên đã có khóa học trùng tên: " + trimmedName);
+        }
+
+        course.setName(trimmedName);
         course.setPricePerSession(req.pricePerSession());
         course.setDescription(req.description());
         if (req.coverUrl() != null) course.setCoverUrl(req.coverUrl());
         if (req.coverPublicId() != null) course.setCoverPublicId(req.coverPublicId());
-        if (req.status() != null) course.setStatus(req.status());
+        if (req.status() != null) {
+            course.setStatus(req.status());
+            if (req.status() == CourseStatus.ACTIVE) {
+                course.setDeletedAt(null);
+                course.setDeletedBy(null);
+            }
+        }
 
         Course saved = courseRepository.save(course);
         long groupCount = groupRepository.countByCourseId(id);
@@ -84,6 +95,13 @@ public class CourseService {
     public CourseResponse getById(Long id, User currentUser) {
         Course course = getCourseOrThrow(id);
         checkOwnership(course, currentUser);
+        long groupCount = groupRepository.countByCourseId(id);
+        return CourseResponse.fromEntity(course, groupCount);
+    }
+
+    @Transactional(readOnly = true)
+    public CourseResponse getByIdForEnrolledStudent(Long id) {
+        Course course = getCourseOrThrow(id);
         long groupCount = groupRepository.countByCourseId(id);
         return CourseResponse.fromEntity(course, groupCount);
     }

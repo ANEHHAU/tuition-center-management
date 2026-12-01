@@ -48,15 +48,16 @@ public class GroupService {
             throw new BusinessException("Bạn không có quyền tạo nhóm trong khóa học này");
         }
 
-        // Check trùng tên group trong cùng 1 course
-        if (groupRepository.existsByNameAndCourseId(req.name(), req.courseId())) {
+        // Check trùng tên group đang hoạt động trong cùng 1 course
+        String trimmedName = req.name().trim();
+        if (groupRepository.existsByNameAndCourseIdAndStatusNot(trimmedName, req.courseId(), GroupStatus.INACTIVE)) {
             throw new BusinessException("Tên nhóm đã tồn tại trong khóa học này");
         }
 
         User teacher = course.getTeacher();
 
         Group group = Group.builder()
-                .name(req.name())
+                .name(trimmedName)
                 .course(course)
                 .teacher(teacher)
                 .startDate(req.startDate())
@@ -81,7 +82,12 @@ public class GroupService {
         Group group = getGroupOrThrow(id);
         checkGroupOwnership(group, currentUser);
 
-        group.setName(req.name());
+        String trimmedName = req.name().trim();
+        if (groupRepository.existsByNameAndCourseIdAndStatusNotAndIdNot(trimmedName, group.getCourse().getId(), GroupStatus.INACTIVE, id)) {
+            throw new BusinessException("Tên nhóm đã tồn tại trong khóa học này");
+        }
+
+        group.setName(trimmedName);
         group.setStartDate(req.startDate());
         group.setEndDate(req.endDate());
         if (req.status() != null) group.setStatus(req.status());

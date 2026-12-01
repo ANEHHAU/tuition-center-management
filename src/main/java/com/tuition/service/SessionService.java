@@ -74,7 +74,18 @@ public class SessionService {
     @Auditable(action = "UPDATE", entityType = "SESSION")
     public SessionResponse update(Long id, SessionRequest req, User currentUser) {
         Session session = getSessionOrThrow(id);
-        checkGroupOwnership(session.getGroup(), currentUser);
+        Group group = session.getGroup();
+        checkGroupOwnership(group, currentUser);
+
+        if (group.getStartDate() != null && req.date().isBefore(group.getStartDate())) {
+            throw new BusinessException("Ngày học không được trước ngày bắt đầu của nhóm (" + group.getStartDate() + ")");
+        }
+        if (!req.endTime().isAfter(req.startTime())) {
+            throw new BusinessException("Giờ kết thúc phải sau giờ bắt đầu");
+        }
+        if (sessionRepository.existsByGroupIdAndDateAndStartTimeAndIdNot(group.getId(), req.date(), req.startTime(), id)) {
+            throw new BusinessException("Đã tồn tại buổi học cùng ngày và giờ bắt đầu trong nhóm này");
+        }
 
         session.setDate(req.date());
         session.setStartTime(req.startTime());

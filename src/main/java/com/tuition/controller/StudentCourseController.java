@@ -58,7 +58,7 @@ public class StudentCourseController {
             throw new com.tuition.exception.BusinessException("Bạn chưa đăng ký khóa học này");
         }
         
-        CourseResponse course = courseService.getById(id, student);
+        CourseResponse course = courseService.getByIdForEnrolledStudent(id);
         
         // Find which groups the student is in for this course
         List<Map<String, Object>> groups = enrollments.stream()

@@ -106,7 +106,8 @@
         document.getElementById('teacher-modal').classList.remove('hidden');
         if (allTeachers.length === 0) {
           try {
-            allTeachers = await apiFetch('/api/admin/users?role=TEACHER');
+            const res = await apiFetch('/api/admin/users?role=TEACHER&size=100');
+            allTeachers = Array.isArray(res) ? res : (res.content || []);
           } catch(e) {
             alert('Lỗi tải danh sách GV: ' + e.message);
             return;
@@ -121,19 +122,21 @@
 
       function renderTeacherList(teachers) {
         const tbody = document.getElementById('teacher-list-tbody');
-        if (teachers.length === 0) {
+        if (!teachers || teachers.length === 0) {
           tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">Không tìm thấy giáo viên nào.</td></tr>';
           return;
         }
+        const esc = window.escapeHtml || (s => String(s ?? ''));
         tbody.innerHTML = teachers.map(t => `
           <tr class="border-b hover:bg-blue-50 cursor-pointer">
-            <td class="px-4 py-3">${t.id}</td>
-            <td class="px-4 py-3 font-medium">${t.fullName || ''}</td>
-            <td class="px-4 py-3">${t.email || ''}</td>
-            <td class="px-4 py-3">${t.phone || ''}</td>
-            <td class="px-4 py-3 text-gray-500 text-xs">${t.note || ''}</td>
+            <td class="px-4 py-3">${Number(t.id)}</td>
+            <td class="px-4 py-3 font-medium">${esc(t.fullName || '')}</td>
+            <td class="px-4 py-3">${esc(t.email || '')}</td>
+            <td class="px-4 py-3">${esc(t.phone || '')}</td>
+            <td class="px-4 py-3 text-gray-500 text-xs">${esc(t.note || '')}</td>
             <td class="px-4 py-3 text-center">
-              <button type="button" onclick="selectTeacher(${t.id}, '${(t.fullName || '').replace(/'/g, "\\'")}', '${t.email || ''}')"
+              <button type="button" data-id="${Number(t.id)}" data-name="${esc(t.fullName || '')}" data-email="${esc(t.email || '')}"
+                      onclick="selectTeacher(this.dataset.id, this.dataset.name, this.dataset.email)"
                       class="px-3 py-1.5 bg-blue-600 text-white rounded text-xs hover:bg-blue-700 font-medium">Chọn</button>
             </td>
           </tr>

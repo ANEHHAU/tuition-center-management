@@ -51,5 +51,17 @@ async function apiFetch(url, options = {}) {
     }
 }
 
+// Escape HTML chống Stored XSS khi render dữ liệu người dùng vào innerHTML
+function escapeHtml(unsafe) {
+    if (unsafe === null || unsafe === undefined) return "";
+    return String(unsafe)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
 // Export ra window toàn cục
 window.apiFetch = apiFetch;
+window.escapeHtml = escapeHtml;

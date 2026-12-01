@@ -122,12 +122,14 @@ public class StudentService {
             all = all.stream().filter(s -> Objects.equals(s.getCourseId(), courseId)).toList();
         }
         
-        // Paginate manually
-        int start = request.getPage() * request.getSize();
-        int end = Math.min((start + request.getSize()), all.size());
+        // Paginate manually with safe bounds
+        int page = request.getSafePage();
+        int size = request.getSafeSize();
+        int start = page * size;
+        int end = Math.min((start + size), all.size());
         List<StudentSessionResponse> pageContent = start <= end && start < all.size() ? all.subList(start, end) : Collections.emptyList();
         
-        return PageResponse.of(new PageImpl<>(pageContent, PageRequest.of(request.getPage(), request.getSize()), all.size()));
+        return PageResponse.of(new PageImpl<>(pageContent, PageRequest.of(page, size), all.size()));
     }
 
     @Transactional(readOnly = true)
@@ -135,15 +137,24 @@ public class StudentService {
         List<Enrollment> enrollments = enrollmentRepository.findByStudentIdAndStatus(student.getId(), EnrollmentStatus.ACTIVE);
         List<Course> courses = enrollments.stream().map(e -> e.getGroup().getCourse()).distinct().toList();
         
-        int start = request.getPage() * request.getSize();
-        int end = Math.min((start + request.getSize()), courses.size());
+        if (request.getKeyword() != null && !request.getKeyword().isBlank()) {
+            String kw = request.getKeyword().toLowerCase().trim();
+            courses = courses.stream()
+                    .filter(c -> c.getName().toLowerCase().contains(kw) || (c.getTeacher() != null && c.getTeacher().getFullName().toLowerCase().contains(kw)))
+                    .toList();
+        }
+        
+        int page = request.getSafePage();
+        int size = request.getSafeSize();
+        int start = page * size;
+        int end = Math.min((start + size), courses.size());
         List<Course> pageContent = start <= end && start < courses.size() ? courses.subList(start, end) : Collections.emptyList();
         
         List<CourseResponse> responses = pageContent.stream()
                 .map(c -> CourseResponse.fromEntity(c, groupRepository.countByCourseId(c.getId())))
                 .toList();
                 
-        return PageResponse.of(new PageImpl<>(responses, PageRequest.of(request.getPage(), request.getSize()), courses.size()));
+        return PageResponse.of(new PageImpl<>(responses, PageRequest.of(page, size), courses.size()));
     }
 
     @Transactional(readOnly = true)
@@ -166,7 +177,7 @@ public class StudentService {
 
     @Transactional(readOnly = true)
     public PageResponse<StudentAttendanceResponse> getAttendanceHistory(User student, LocalDate from, LocalDate to, Long courseId, AttendanceStatus status, BaseSearchRequest request) {
-        Pageable pageable = PageRequest.of(request.getPage(), request.getSize());
+        Pageable pageable = PageRequest.of(request.getSafePage(), request.getSafeSize());
         Page<Attendance> page = attendanceRepository.findStudentHistoryPaged(
                 student.getId(), from, to, courseId, status, pageable);
         return PageResponse.of(page.map(StudentAttendanceResponse::fromEntity));

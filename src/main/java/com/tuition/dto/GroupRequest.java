@@ -21,6 +21,7 @@ public record GroupRequest(
 
         GroupStatus status,
 
+        @Size(max = 2000, message = "Ghi chú nhóm tối đa 2000 ký tự")
         String note
 ) {
 }

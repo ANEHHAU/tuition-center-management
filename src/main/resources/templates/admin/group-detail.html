@@ -65,6 +65,31 @@
         </div>
     </div>
 
+    <!-- Modal Thêm HS vào nhóm -->
+    <div id="addStudentModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/50" onclick="closeAddStudentModal()"></div>
+        <div class="relative z-10 max-w-md mx-auto mt-16 bg-white rounded-xl shadow-2xl overflow-hidden m-4">
+            <div class="px-6 py-4 border-b flex justify-between items-center bg-gray-50">
+                <h3 class="text-lg font-bold text-gray-800">Thêm học sinh vào nhóm</h3>
+                <button type="button" onclick="closeAddStudentModal()" class="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Chọn học sinh *</label>
+                    <select id="selectStudentToAdd" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Ngày tham gia</label>
+                    <input type="date" id="joinDateInput" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t">
+                    <button type="button" onclick="closeAddStudentModal()" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md text-sm font-medium">Hủy</button>
+                    <button type="button" onclick="confirmAddStudent()" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md text-sm font-medium">Thêm</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 <script src="/js/admin/group-detail.js"></script>
 </div>
 </body>

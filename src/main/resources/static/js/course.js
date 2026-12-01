@@ -3,10 +3,14 @@
  */
 const CourseManager = {
     apiBase: '',
+    role: 'TEACHER',
 
     init(role) {
+        this.role = role;
         this.apiBase = role === 'ADMIN' ? '/api/admin/courses' : '/api/teacher/courses';
-        this.loadCourses();
+        if (document.getElementById('courses-tbody')) {
+            this.loadCourses();
+        }
     },
 
     async loadCourses() {
@@ -14,23 +18,25 @@ const CourseManager = {
             const courses = await apiFetch(this.apiBase);
             this.renderTable(courses);
         } catch (e) {
-            document.getElementById('error-msg').textContent = e.message || 'Lỗi tải khóa học';
+            const err = document.getElementById('error-msg');
+            if (err) err.textContent = e.message || 'Lỗi tải khóa học';
         }
     },
 
     renderTable(courses) {
         const tbody = document.getElementById('courses-tbody');
         if (!tbody) return;
+        const esc = window.escapeHtml || (s => String(s ?? ''));
         tbody.innerHTML = courses.map(c => `
             <tr class="border-b hover:bg-gray-50">
-                <td class="px-4 py-3 text-sm">${c.id}</td>
-                <td class="px-4 py-3 text-sm font-medium">${c.name}</td>
+                <td class="px-4 py-3 text-sm">${Number(c.id)}</td>
+                <td class="px-4 py-3 text-sm font-medium">${esc(c.name)}</td>
                 <td class="px-4 py-3 text-sm">${Number(c.pricePerSession).toLocaleString('vi-VN')}đ</td>
-                <td class="px-4 py-3 text-sm">${c.status || 'ACTIVE'}</td>
-                <td class="px-4 py-3 text-sm">${c.groupCount || 0}</td>
+                <td class="px-4 py-3 text-sm">${esc(c.status || 'ACTIVE')}</td>
+                <td class="px-4 py-3 text-sm">${Number(c.groupCount || 0)}</td>
                 <td class="px-4 py-3 text-sm space-x-2">
-                    <a href="course-form?id=${c.id}" class="text-blue-600 hover:underline">Sửa</a>
-                    <button onclick="CourseManager.deleteCourse(${c.id})" class="text-red-600 hover:underline">Xóa</button>
+                    <a href="course-form?id=${Number(c.id)}" class="text-blue-600 hover:underline">Sửa</a>
+                    <button onclick="CourseManager.deleteCourse(${Number(c.id)})" class="text-red-600 hover:underline">Xóa</button>
                 </td>
             </tr>
         `).join('');
@@ -38,16 +44,32 @@ const CourseManager = {
 
     async submitForm(e) {
         e.preventDefault();
+        const err = document.getElementById('error-msg');
+        if (err) err.textContent = '';
         const form = e.target;
         const id = form.dataset.id;
+        const price = parseFloat(form.pricePerSession.value);
+        if (!form.name.value.trim()) {
+            if (err) err.textContent = 'Tên khóa học không được để trống';
+            return;
+        }
+        if (isNaN(price) || price <= 0) {
+            if (err) err.textContent = 'Giá mỗi buổi phải lớn hơn 0';
+            return;
+        }
         const body = {
-            name: form.name.value,
-            pricePerSession: parseFloat(form.pricePerSession.value),
+            name: form.name.value.trim(),
+            pricePerSession: price,
             description: form.description.value,
             status: form.status.value
         };
         if (form.teacherId) {
-            body.teacherId = parseInt(form.teacherId.value);
+            const tid = parseInt(form.teacherId.value, 10);
+            if (!tid) {
+                if (err) err.textContent = 'Vui lòng chọn giáo viên phụ trách';
+                return;
+            }
+            body.teacherId = tid;
         }
         try {
             if (id) {
@@ -56,9 +78,9 @@ const CourseManager = {
                 await apiFetch(this.apiBase, { method: 'POST', body: JSON.stringify(body) });
             }
             alert('Lưu thành công!');
-            window.history.back();
+            window.location.href = this.role === 'ADMIN' ? '/admin/courses' : '/teacher/courses';
         } catch (e) {
-            document.getElementById('error-msg').textContent = e.message;
+            if (err) err.textContent = e.message;
         }
     },
 
@@ -84,9 +106,12 @@ const CourseManager = {
             form.status.value = c.status || 'ACTIVE';
             if (form.teacherId && c.teacherId) {
                 form.teacherId.value = c.teacherId;
+                const disp = document.getElementById('selected-teacher-display');
+                if (disp) disp.value = `[ID: ${c.teacherId}] ${c.teacherName || ''}`;
             }
         } catch (e) {
-            document.getElementById('error-msg').textContent = e.message;
+            const err = document.getElementById('error-msg');
+            if (err) err.textContent = e.message;
         }
     }
 };

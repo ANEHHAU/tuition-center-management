@@ -30,6 +30,12 @@ server:
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
     min-response-size: 1024
 
+  devtools:
+    restart:
+      enabled: false
+    livereload:
+      enabled: false
+
 # Tắt hoàn toàn Swagger UI & OpenAPI docs trên môi trường Production
 springdoc:
   api-docs:

@@ -15,4 +15,8 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     List<Course> findByTeacherIdAndStatus(Long teacherId, CourseStatus status);
 
     boolean existsByNameAndTeacherId(String name, Long teacherId);
+
+    boolean existsByNameAndTeacherIdAndDeletedAtIsNull(String name, Long teacherId);
+
+    boolean existsByNameAndTeacherIdAndDeletedAtIsNullAndIdNot(String name, Long teacherId, Long id);
 }

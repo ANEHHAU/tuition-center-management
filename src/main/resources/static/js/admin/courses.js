@@ -17,6 +17,7 @@ function renderTable(response) {
         return;
     }
     const { page, size, content } = response;
+    const esc = window.escapeHtml;
     content.forEach((c, i) => {
         const tr = document.createElement("tr");
         tr.className = "hover:bg-gray-50 transition-colors";
@@ -26,15 +27,15 @@ function renderTable(response) {
         const price = c.pricePerSession ? Number(c.pricePerSession).toLocaleString('vi-VN') + ' đ' : '-';
         tr.innerHTML = `
             <td class="px-6 py-4 text-sm text-gray-500">${page * size + i + 1}</td>
-            <td class="px-6 py-4 text-sm font-medium text-gray-900">${c.name || '-'}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${c.teacherName || '-'}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${price}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${c.groupCount != null ? c.groupCount : '-'}</td>
+            <td class="px-6 py-4 text-sm font-medium text-gray-900">${esc(c.name || '-')}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${esc(c.teacherName || '-')}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${esc(price)}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${c.groupCount != null ? Number(c.groupCount) : '-'}</td>
             <td class="px-6 py-4">${statusBadge}</td>
             <td class="px-6 py-4 text-right text-sm font-medium space-x-2">
-                <a href="/admin/course-form?id=${c.id}" class="text-blue-600 hover:text-blue-900" title="Sửa">✏️</a>
-                <a href="/admin/groups?courseId=${c.id}" class="text-green-600 hover:text-green-900" title="Xem group">📋</a>
-                <button onclick="deleteCourse(${c.id})" class="text-red-600 hover:text-red-900" title="Xóa">🗑️</button>
+                <a href="/admin/course-form?id=${Number(c.id)}" class="text-blue-600 hover:text-blue-900" title="Sửa">✏️</a>
+                <a href="/admin/groups?courseId=${Number(c.id)}" class="text-green-600 hover:text-green-900" title="Xem group">📋</a>
+                <button onclick="deleteCourse(${Number(c.id)})" class="text-red-600 hover:text-red-900" title="Xóa">🗑️</button>
             </td>`;
         tbody.appendChild(tr);
     });

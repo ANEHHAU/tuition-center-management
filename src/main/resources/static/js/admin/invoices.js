@@ -14,6 +14,7 @@ function renderTable(response) {
     }
     const { page, size, content } = response;
     const fmt = v => v != null ? Number(v).toLocaleString('vi-VN') + ' đ' : '0 đ';
+    const esc = window.escapeHtml;
     content.forEach((inv, i) => {
         const tr = document.createElement("tr");
         tr.className = "hover:bg-gray-50 transition-colors";
@@ -27,15 +28,15 @@ function renderTable(response) {
         }
         tr.innerHTML = `
             <td class="px-6 py-4 text-sm text-gray-500">${page * size + i + 1}</td>
-            <td class="px-6 py-4 text-sm font-medium text-gray-900">${inv.studentName || '-'}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${inv.month}/${inv.year}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${inv.totalSessions || 0}</td>
+            <td class="px-6 py-4 text-sm font-medium text-gray-900">${esc(inv.studentName || '-')}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${esc(inv.month)}/${esc(inv.year)}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${Number(inv.totalSessions || 0)}</td>
             <td class="px-6 py-4 text-sm text-right font-medium text-gray-900">${fmt(inv.totalAmount)}</td>
             <td class="px-6 py-4 text-sm text-right text-green-700">${fmt(inv.paidAmount)}</td>
             <td class="px-6 py-4 text-sm text-right text-red-700 font-semibold">${fmt(debt)}</td>
             <td class="px-6 py-4">${statusBadge}</td>
             <td class="px-6 py-4 text-right text-sm font-medium space-x-1">
-                <a href="/admin/invoice-detail?id=${inv.id}" class="text-blue-600 hover:text-blue-900">Chi tiết</a>
+                <a href="/admin/invoice-detail?id=${Number(inv.id)}" class="text-blue-600 hover:text-blue-900">Chi tiết</a>
             </td>`;
         tbody.appendChild(tr);
     });

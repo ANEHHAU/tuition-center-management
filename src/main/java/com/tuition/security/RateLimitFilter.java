@@ -31,6 +31,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Value("${app.security.trust-proxy:false}")
     private boolean trustProxy;
 
+    @Value("${app.security.rate-limit.login-per-minute:10}")
+    private int loginPerMinute;
+
+    @Value("${app.security.rate-limit.register-per-minute:5}")
+    private int registerPerMinute;
+
     private static final class BucketEntry {
         final Bucket bucket;
         volatile long lastAccessedAt;
@@ -92,13 +98,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String clientIP = getClientIP(request);
 
         if (path.equals("/api/auth/login")) {
-            Bucket bucket = resolveBucket(loginBuckets, clientIP, 10);
+            Bucket bucket = resolveBucket(loginBuckets, clientIP, loginPerMinute);
             if (!bucket.tryConsume(1)) {
                 sendRateLimitError(response, "Thử đăng nhập quá nhiều lần, vui lòng đợi 1 phút");
                 return;
             }
         } else if (path.equals("/api/auth/register")) {
-            Bucket bucket = resolveBucket(registerBuckets, clientIP, 5);
+            Bucket bucket = resolveBucket(registerBuckets, clientIP, registerPerMinute);
             if (!bucket.tryConsume(1)) {
                 sendRateLimitError(response, "Đăng ký quá nhanh, vui lòng thử lại sau 1 phút");
                 return;

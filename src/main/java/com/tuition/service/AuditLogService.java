@@ -64,7 +64,9 @@ public class AuditLogService {
             return predicate;
         };
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "performedAt"));
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "performedAt"));
         Page<AuditLog> logPage = auditLogRepository.findAll(spec, pageable);
 
         return PageResponse.of(

@@ -14,6 +14,7 @@ function renderTable(response) {
         return;
     }
     const { page, size, content } = response;
+    const esc = window.escapeHtml;
     content.forEach((s, i) => {
         const tr = document.createElement("tr");
         tr.className = "hover:bg-gray-50 transition-colors";
@@ -22,21 +23,21 @@ function renderTable(response) {
             case 'SCHEDULED': statusBadge = `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">Đã lên lịch</span>`; break;
             case 'COMPLETED': statusBadge = `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Hoàn thành</span>`; break;
             case 'CANCELLED': statusBadge = `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800">Đã hủy</span>`; break;
-            default: statusBadge = `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">${s.status}</span>`;
+            default: statusBadge = `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">${esc(s.status)}</span>`;
         }
         tr.innerHTML = `
             <td class="px-6 py-4 text-sm text-gray-500">${page * size + i + 1}</td>
-            <td class="px-6 py-4 text-sm font-medium text-gray-900">${s.date || '-'}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${s.startTime || ''} - ${s.endTime || ''}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${s.groupName || '-'}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${s.courseName || '-'}</td>
-            <td class="px-6 py-4 text-sm text-gray-700">${s.room || '-'}</td>
+            <td class="px-6 py-4 text-sm font-medium text-gray-900">${esc(s.date || '-')}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${esc(s.startTime || '')} - ${esc(s.endTime || '')}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${esc(s.groupName || '-')}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${esc(s.courseName || '-')}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${esc(s.room || '-')}</td>
             <td class="px-6 py-4">${statusBadge}</td>
             <td class="px-6 py-4 text-right text-sm font-medium space-x-2">
-                <a href="/admin/attendance?sessionId=${s.id}" class="text-green-600 hover:text-green-900" title="Điểm danh">📋</a>
-                <a href="/admin/session-form?id=${s.id}" class="text-blue-600 hover:text-blue-900" title="Sửa">✏️</a>
-                ${s.status === 'SCHEDULED' ? `<button onclick="cancelSession(${s.id})" class="text-yellow-600 hover:text-yellow-900" title="Hủy buổi">⚠️</button>` : ''}
-                <button onclick="deleteSession(${s.id})" class="text-red-600 hover:text-red-900" title="Xóa">🗑️</button>
+                <a href="/admin/attendance?sessionId=${Number(s.id)}" class="text-green-600 hover:text-green-900" title="Điểm danh">📋</a>
+                <a href="/admin/session-form?id=${Number(s.id)}" class="text-blue-600 hover:text-blue-900" title="Sửa">✏️</a>
+                ${s.status === 'SCHEDULED' ? `<button onclick="cancelSession(${Number(s.id)})" class="text-yellow-600 hover:text-yellow-900" title="Hủy buổi">⚠️</button>` : ''}
+                <button onclick="deleteSession(${Number(s.id)})" class="text-red-600 hover:text-red-900" title="Xóa">🗑️</button>
             </td>`;
         tbody.appendChild(tr);
     });
